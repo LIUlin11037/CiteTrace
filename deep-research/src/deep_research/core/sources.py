@@ -13,6 +13,7 @@ _PAPER_PATH = re.compile(
     re.IGNORECASE,
 )
 _PAPER_HOSTS = {"arxiv.org", "www.arxiv.org", "export.arxiv.org"}
+_KB_HEADER = re.compile(r"^\[\d+\] 来源：(.+)\n位置：([^\n]+)\n标题：[^\n]*\n片段：\n")
 
 
 def paper_id(url: str) -> str | None:
@@ -67,9 +68,19 @@ class ReadSource:
 class SourceReads:
     def __init__(self) -> None:
         self._sources: dict[str, ReadSource] = {}
+        self._local: dict[tuple[str, str], str] = {}
 
     def record(self, tool: str, args: dict[str, object], result: str) -> None:
         text = result.removeprefix(f"<external_data tool={tool}>\n").removesuffix("\n</external_data>")
+        if tool == "search_knowledge_base":
+            for section in text.split("\n\n---\n\n"):
+                if match := _KB_HEADER.match(section):
+                    path, anchor = match.groups()
+                    excerpt = "\n".join(line.removeprefix("> ") for line in section[match.end():].splitlines())
+                    if excerpt.strip():
+                        local_key = (path.strip(), anchor.strip())
+                        self._local[local_key] = self._local.get(local_key, "") + "\n" + excerpt
+            return
         header, separator, body = text.partition("\n\n")
         if not separator or not body.strip():
             return
@@ -128,5 +139,28 @@ class SourceReads:
             evidence.raw_excerpt = (
                 excerpt if excerpt and excerpt in " ".join(source.text.split()) else ""
             )
+            kept.append(evidence)
+        return kept
+
+    def verify_local(self, evidences: list[Evidence]) -> list[Evidence]:
+        """Use only the document and location returned by the knowledge-base search."""
+        kept = []
+        for evidence in evidences:
+            path, _, anchor = evidence.url.partition(" · ")
+            candidates = [
+                (key, text) for key, text in self._local.items()
+                if key[0].replace("\\", "/") == path.strip().replace("\\", "/")
+                and (not anchor or key[1] == anchor.strip())
+            ]
+            excerpt = " ".join(evidence.raw_excerpt.split())
+            if not anchor and excerpt and len(candidates) > 1:
+                candidates = [(key, text) for key, text in candidates if excerpt in " ".join(text.split())]
+            if len(candidates) != 1:
+                continue
+            (stored_path, stored_anchor), text = candidates[0]
+            evidence.url = f"{stored_path} · {stored_anchor}"
+            evidence.source_type = "kb"
+            evidence.read_scope = None
+            evidence.raw_excerpt = excerpt if excerpt in " ".join(text.split()) else ""
             kept.append(evidence)
         return kept

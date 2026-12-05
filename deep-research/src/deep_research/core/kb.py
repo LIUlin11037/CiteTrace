@@ -25,9 +25,8 @@ from pathlib import Path
 import re
 
 import httpx
-from psycopg import sql
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict
 
 from deep_research.core.config import get_settings
 from deep_research.core.memory import embed_query, embed_texts
@@ -59,6 +58,12 @@ class Hit:
     anchor: str
     text: str
     score: float
+
+
+class KBDocument(TypedDict):
+    path: str
+    title: str
+    chunks: int
 
 
 def resolve_kb_path(raw: str) -> Path:
@@ -235,10 +240,9 @@ class KBStore:
     async def _connect(self) -> Any:
         import psycopg
 
-        return await psycopg.AsyncConnection.connect(self._url)
+        return await psycopg.AsyncConnection.connect(self._url, connect_timeout=5)
 
     async def setup(self) -> None:
-        import psycopg
         from psycopg import sql
 
         async with await self._connect() as conn:
@@ -300,7 +304,7 @@ class KBStore:
         """Upsert chunks (idempotent per doc_id+chunk_idx)."""
         if not chunks:
             return 0
-        vecs = embed_texts([c.text for c in chunks])
+        vecs = await asyncio.to_thread(embed_texts, [c.text for c in chunks])
         rows = [
             (
                 c.doc_id,
@@ -409,7 +413,7 @@ class KBStore:
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("rerank 失败，退回融合结果: %s", exc)
                 return merged[:top_k]
-        vec = embed_query(query)
+        vec = await asyncio.to_thread(embed_query, query)
         dense = await self._dense(vec, top_k * 4)
         sparse: list[tuple[str, float]] = []
         # 英文查询不需要分词配置（'simple' 配置按空格切词就够）；中文才依赖
@@ -537,6 +541,8 @@ class KBStore:
         """
         if not source_paths:
             return 0
+        from psycopg import sql
+
         async with await self._connect() as conn:
             cur = await conn.execute(
                 sql.SQL("DELETE FROM {table} WHERE source_path = ANY(%s)").format(
@@ -554,6 +560,22 @@ class KBStore:
             )
             row = await cur.fetchone()
         return {"chunks": int(row[0]), "docs": int(row[1])}
+
+    async def list_documents(self, limit: int = 100, offset: int = 0) -> list[KBDocument]:
+        from psycopg import sql
+
+        async with await self._connect() as conn:
+            cursor = await conn.execute(sql.SQL(
+                """
+                SELECT source_path, COALESCE(min(NULLIF(title, '')), source_path), count(*)
+                FROM {table}
+                GROUP BY source_path
+                ORDER BY source_path
+                LIMIT %s OFFSET %s
+                """
+            ).format(table=sql.Identifier(self._table)), (limit, offset))
+            rows = await cursor.fetchall()
+        return [KBDocument(path=path, title=title, chunks=count) for path, title, count in rows]
 
 
 _store: KBStore | None = None

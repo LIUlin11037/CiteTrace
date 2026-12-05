@@ -31,6 +31,7 @@ from deep_research.agents.nodes import (
     writer_node,
 )
 from deep_research.agents.state import CompletedQuestion, ResearcherInput, ResearchState
+from deep_research.core.config import SourceMode
 
 
 async def _research_with_progress(payload: ResearcherInput) -> dict[str, Any]:
@@ -76,5 +77,8 @@ def new_thread_config() -> dict[str, Any]:
     return {"configurable": {"thread_id": uuid.uuid4().hex}}
 
 
-def initial_input(topic: str) -> dict[str, Any]:
-    return {"topic": topic, "evidences": [], "critique_rounds": 0}
+def initial_input(topic: str, source_mode: SourceMode | None = None) -> ResearchState:
+    state: ResearchState = {"topic": topic, "evidences": [], "critique_rounds": 0}
+    if source_mode is not None:
+        state["source_mode"] = source_mode
+    return state

@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ApiMode } from '../api'
+import { SOURCE_MODE_LABEL, type SourceMode } from '../api/types'
+import { KnowledgeBasePanel } from './KnowledgeBasePanel'
 import { isApiError, toDisplayMessage } from '../api/errors'
 import { countChars } from '../lib/format'
 import { CopyButton, Icon, Notice, Panel } from './Primitives'
@@ -31,16 +33,20 @@ uv run python -m deep_research.serve --port 8000`
 
 export function HomeView({
   mode,
+  defaultSourceMode,
   submitting,
   onSubmit,
   onOpenId,
 }: {
   mode: ApiMode
+  defaultSourceMode?: SourceMode
   submitting: boolean
-  onSubmit: (topic: string) => Promise<{ ok: boolean; error?: unknown }>
+  onSubmit: (topic: string, sourceMode?: SourceMode) => Promise<{ ok: boolean; error?: unknown }>
   onOpenId: (id: string) => boolean
 }) {
   const [topic, setTopic] = useState('')
+  const [sourceChoice, setSourceChoice] = useState<SourceMode>()
+  const sourceMode = sourceChoice ?? defaultSourceMode
   const [error, setError] = useState<string | null>(null)
   const [uncertain, setUncertain] = useState(false)
   const [openId, setOpenId] = useState('')
@@ -56,7 +62,7 @@ export function HomeView({
     }
     setError(null)
     setUncertain(false)
-    const result = await onSubmit(value)
+    const result = await onSubmit(value, mode === 'live' ? sourceMode : undefined)
     if (result.ok) return
 
     const err = result.error
@@ -123,6 +129,28 @@ export function HomeView({
               )}
             </div>
 
+            {mode === 'live' && (
+              <fieldset className="research-sources" disabled={submitting}>
+                <legend>取证范围</legend>
+                <div className="research-sources__choices">
+                  {(['online', 'offline'] as const).map((source) => (
+                    <label key={source} className="research-source">
+                      <input type="radio" name="source-mode" value={source}
+                        checked={(sourceMode ?? 'online') === source}
+                        onChange={() => {
+                          setSourceChoice(source)
+                          setError(null)
+                        }} />
+                      <span>
+                        <strong>{SOURCE_MODE_LABEL[source]}</strong>
+                        <small>{source === 'online' ? 'arXiv、GitHub 和普通网页' : '已入库的 PDF、Markdown 等文档'}</small>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
             <div className="chips" aria-label="示例课题">
               {SAMPLES.map((sample) => (
                 <button
@@ -176,6 +204,8 @@ export function HomeView({
           </div>
         </Panel>
       </div>
+
+      {mode === 'live' && sourceMode === 'offline' && <KnowledgeBasePanel />}
 
       <Panel index="03" title="联调信息" code="DEV">
         <div className="workgrid" style={{ gridTemplateColumns: 'minmax(0, 1.2fr) minmax(0, 0.8fr)' }}>

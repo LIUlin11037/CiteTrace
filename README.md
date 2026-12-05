@@ -71,6 +71,8 @@ flowchart LR
 | 联网 | arXiv、GitHub 和普通网页 | `DR_SOURCE_MODE=online`，通过 `DR_MCP_SERVERS` 配置工具 |
 | 本地知识库 | 已入库的 Markdown、文本和 PDF | `DR_SOURCE_MODE=offline`，配置 `network=false` 的知识库 MCP 服务 |
 
+在新版前端的新建页选择「联网调研」或「本地知识库」。选定的模式会随任务保存。本地知识库面板会列出当前索引中的文档，支持直接上传有文本层的 PDF 或 UTF-8 Markdown。使用知识库需要 PostgreSQL（pgvector）、Python 的 `pg` 依赖组和可用的嵌入模型。
+
 本地知识库模式约束取证范围。模型、嵌入和精排仍按各自配置使用本地服务或远程接口。入库及检索复现见 [FinanceBench 检索基准](deep-research/docs/检索基准-FinanceBench.md)。
 
 后端支持 SQLite 和 PostgreSQL 检查点。仓库内的 [Docker Compose](deep-research/docker-compose.yml) 提供 FastAPI 和 PostgreSQL（pgvector），并启用长期记忆。Langfuse 追踪可按需配置。React 前端由 `npm run build` 产出到 `front/dist/`，部署时可用同源反向代理转发 `/research` 和 `/healthz`，为 SSE 保持流式转发。当前 Web 执行器按单服务进程运行。接口无登录鉴权，对外部署时应在网关层配置访问控制。

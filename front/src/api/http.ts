@@ -6,8 +6,11 @@
 
 import { ApiError, type FieldError } from './errors'
 import type {
+  KnowledgeCatalog,
+  KnowledgeDocument,
   ReportResponse,
   ResearchPlan,
+  SourceMode,
   TaskSnapshot,
 } from './types'
 
@@ -121,15 +124,28 @@ async function json<T>(path: string, init: RequestInit = {}, timeoutMs?: number)
 }
 
 export const http = {
-  health(): Promise<{ status: string }> {
-    return json<{ status: string }>('/healthz', {}, 8_000)
+  health(): Promise<{ status: string; default_source_mode?: SourceMode }> {
+    return json('/healthz', {}, 8_000)
   },
 
-  createResearch(topic: string): Promise<{ thread_id: string }> {
+  createResearch(topic: string, sourceMode?: SourceMode): Promise<{ thread_id: string }> {
     return json<{ thread_id: string }>('/research', {
       method: 'POST',
-      body: JSON.stringify({ topic }),
+      body: JSON.stringify({ topic, source_mode: sourceMode }),
     })
+  },
+
+  getKnowledgeCatalog(offset = 0): Promise<KnowledgeCatalog> {
+    return json(`/knowledge-base/documents?offset=${offset}`, {}, 12_000)
+  },
+
+  uploadKnowledgeDocument(file: File): Promise<KnowledgeDocument> {
+    const query = new URLSearchParams({ filename: file.name })
+    return json(`/knowledge-base/documents?${query}`, {
+      method: 'POST',
+      body: file,
+      headers: { 'Content-Type': 'application/octet-stream' },
+    }, 180_000)
   },
 
   getStatus(threadId: string): Promise<TaskSnapshot> {

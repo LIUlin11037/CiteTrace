@@ -24,6 +24,7 @@ export default defineConfig({
         },
       },
       '/healthz': { target: backend, changeOrigin: true },
+      '/knowledge-base': { target: backend, changeOrigin: true },
     },
   },
   build: {

@@ -144,7 +144,7 @@ async def draft_plan_node(state: ResearchState) -> dict[str, Any]:
 
     recall_block = ""
     recalled: list[str] = []
-    if settings.enable_long_term_memory:
+    if settings.enable_long_term_memory and state.get("source_mode", settings.source_mode) == "online":
         try:
             from deep_research.core.memory import get_memory_store
 
@@ -208,7 +208,11 @@ def route_after_planner(state: ResearchState) -> list[Any]:
         # Rejected plan ends the run; the entry layer decides whether to re-plan.
         return []
     return [
-        Send("researcher", ResearcherInput(topic=state["topic"], sub_question=sq))
+        Send("researcher", {
+            "topic": state["topic"],
+            "sub_question": sq,
+            **({"source_mode": state["source_mode"]} if "source_mode" in state else {}),
+        })
         for sq in plan.sub_questions
     ]
 
@@ -236,7 +240,9 @@ async def researcher_node(input_: ResearcherInput) -> dict[str, Any]:
     """
     settings = get_settings()
     sq: SubQuestion = input_["sub_question"]
-    tools = await get_mcp_tools()
+    selected_mode = input_.get("source_mode")
+    source_mode = selected_mode or settings.source_mode
+    tools = await get_mcp_tools(selected_mode) if selected_mode else await get_mcp_tools()
     tools_by_name = {t.name: t for t in tools}
     source_reads = SourceReads()
 
@@ -248,7 +254,7 @@ async def researcher_node(input_: ResearcherInput) -> dict[str, Any]:
             )
             + (
                 prompts.OFFLINE_RESEARCHER_NOTE
-                if settings.source_mode == "offline"
+                if source_mode == "offline"
                 else ""
             )
         ),
@@ -289,6 +295,11 @@ async def researcher_node(input_: ResearcherInput) -> dict[str, Any]:
     # calibrated, so the extra call could not be shown to improve anything.
     # Strong/weak collaboration is now purely static per-role routing; see
     # Settings.model_config_for and README.
+    if selected_mode == "offline":
+        transcript.append(HumanMessage(
+            "每条本地证据的 URL 字段请按工具原样组合为「来源 · 位置」。"
+            "引用范围只限本次取证返回的片段。"
+        ))
     bundle = await _extract_evidences("researcher", transcript, sq)
 
     for ev in bundle.evidences:
@@ -297,7 +308,9 @@ async def researcher_node(input_: ResearcherInput) -> dict[str, Any]:
     # 离线模式：只保留"能在本地找到文件"的来源。模型常把知识库文本里的
     # arxiv 链接当自己的 url 抄回来，那等于声称读过一篇没读过的论文 ——
     # 在离线模式下这种证据无法核验，必须丢弃（保留会让引用存在率虚高）。
-    if settings.source_mode == "offline":
+    if selected_mode == "offline":
+        bundle.evidences = source_reads.verify_local(bundle.evidences)
+    elif source_mode == "offline":
         kept: list[Evidence] = []
         dropped = 0
         for ev in bundle.evidences:
@@ -365,6 +378,7 @@ async def _extract_evidences(
 async def critic_node(state: ResearchState) -> dict[str, Any]:
     """Audit merged evidence; decide pass / re-research with follow-ups."""
     settings = get_settings()
+    source_mode = state.get("source_mode", settings.source_mode)
     evidences = dedup_evidences(state.get("evidences", []))
     rounds = state.get("critique_rounds", 0) + 1
 
@@ -388,7 +402,7 @@ async def critic_node(state: ResearchState) -> dict[str, Any]:
                     prompts.render(prompts.CRITIC_SYSTEM)
                     + (
                         prompts.OFFLINE_CRITIC_NOTE
-                        if settings.source_mode == "offline"
+                        if source_mode == "offline"
                         else ""
                     )
                 ),
@@ -404,7 +418,7 @@ async def critic_node(state: ResearchState) -> dict[str, Any]:
     # Offline: follow-ups cannot be satisfied (no network), so a rejection would
     # only spin. Convert them into blocking issues so the writer must declare the
     # gap, instead of retrying a search that is impossible by construction.
-    if settings.source_mode == "offline" and critique.follow_ups:
+    if source_mode == "offline" and critique.follow_ups:
         converted = len(critique.follow_ups)
         critique.issues.extend(
             CritiqueIssue(
@@ -436,13 +450,14 @@ def route_after_critic(state: ResearchState) -> Any:
     return [
         Send(
             "researcher",
-            ResearcherInput(
-                topic=state["topic"],
-                round=state.get("critique_rounds", 0),
-                sub_question=SubQuestion(
+            {
+                "topic": state["topic"],
+                "round": state.get("critique_rounds", 0),
+                "sub_question": SubQuestion(
                     id=fu.id, question=fu.question, rationale=fu.rationale
                 ),
-            ),
+                **({"source_mode": state["source_mode"]} if "source_mode" in state else {}),
+            },
         )
         for fu in critique.follow_ups
     ]
@@ -456,6 +471,7 @@ def route_after_critic(state: ResearchState) -> Any:
 async def writer_node(state: ResearchState) -> dict[str, Any]:
     """Compose the final cited report from deduped evidence only."""
     settings = get_settings()
+    source_mode = state.get("source_mode", settings.source_mode)
     evidences = dedup_evidences(state.get("evidences", []))
 
     source_list = "\n".join(
@@ -490,7 +506,7 @@ async def writer_node(state: ResearchState) -> dict[str, Any]:
             prompts.render(prompts.WRITER_SYSTEM)
             + (
                 prompts.OFFLINE_WRITER_NOTE
-                if settings.source_mode == "offline"
+                if source_mode == "offline"
                 else ""
             )
         ),
@@ -549,7 +565,7 @@ async def writer_node(state: ResearchState) -> dict[str, Any]:
 
     report = body.rstrip() + REFERENCES_HEADING + _build_reference_list(body, evidences)
 
-    if get_settings().enable_long_term_memory:
+    if settings.enable_long_term_memory and source_mode == "online":
         await _store_memories(state["topic"], report, evidences)
 
     return {"report": report, "messages": [result] if result is not None else []}

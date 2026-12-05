@@ -14,6 +14,24 @@ export type TaskStatus =
 
 export type StageName = 'planner' | 'researcher' | 'critic' | 'writer'
 
+export type SourceMode = 'online' | 'offline'
+
+export const SOURCE_MODE_LABEL: Record<SourceMode, string> = {
+  online: '联网调研',
+  offline: '本地知识库',
+}
+
+export type KnowledgeDocument = {
+  path: string
+  title: string
+  chunks: number
+}
+
+export type KnowledgeCatalog = {
+  documents: KnowledgeDocument[]
+  has_more: boolean
+}
+
 export type SubQuestion = {
   id: string
   question: string
@@ -43,6 +61,7 @@ export type CompletedQuestion = {
 export type TaskSnapshot = {
   thread_id: string
   topic: string | null
+  source_mode?: SourceMode
   status: TaskStatus
   stage: string | null
   completed_questions: CompletedQuestion[]

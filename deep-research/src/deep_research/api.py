@@ -32,6 +32,7 @@ from pydantic import BaseModel
 from deep_research.agents.graph import build_graph, initial_input
 from deep_research.agents.state import ResearchPlan
 from deep_research.core.compat import use_compatible_event_loop
+from deep_research.core.config import SourceMode, get_settings
 from deep_research.core.llm import is_model_connection_error
 from deep_research.core.persistence import open_checkpointer
 from deep_research.core.report import (
@@ -40,6 +41,7 @@ from deep_research.core.report import (
     render_evidence_notes,
     report_sources,
 )
+from deep_research.kb_api import knowledge_documents, router as kb_router
 
 use_compatible_event_loop()
 
@@ -119,10 +121,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="CiteTrace API", lifespan=lifespan)
+app.include_router(kb_router)
 
 
 class ResearchRequest(BaseModel):
     topic: str
+    source_mode: SourceMode | None = None
 
 
 class ResumeRequest(BaseModel):
@@ -290,6 +294,7 @@ async def research_status(thread_id: str) -> dict[str, Any]:
     return {
         "thread_id": thread_id,
         "topic": state.values.get("topic"),
+        "source_mode": state.values.get("source_mode", get_settings().source_mode),
         "status": status,
         "stage": stage,
         "completed_questions": state.values.get("completed_questions", []),
@@ -303,8 +308,11 @@ async def research_status(thread_id: str) -> dict[str, Any]:
 async def create_research(req: ResearchRequest) -> dict[str, str]:
     if not req.topic.strip():
         raise HTTPException(status_code=422, detail="topic must not be empty")
+    source_mode = req.source_mode or get_settings().source_mode
+    if source_mode == "offline" and not await knowledge_documents(1):
+        raise HTTPException(409, "知识库还没有入库文档，请先上传 PDF 或 Markdown。")
     thread_id = uuid.uuid4().hex
-    await _graph.aupdate_state(_config(thread_id), initial_input(req.topic), as_node=START)
+    await _graph.aupdate_state(_config(thread_id), initial_input(req.topic, source_mode), as_node=START)
     _start_run(thread_id)
     return {"thread_id": thread_id}
 
@@ -414,7 +422,7 @@ async def continue_research(thread_id: str) -> dict[str, str]:
 
 @app.get("/healthz")
 async def healthz() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "default_source_mode": get_settings().source_mode}
 
 
 @app.get("/", include_in_schema=False)

@@ -5,14 +5,14 @@
 
 import { http, type DownloadKind, type DownloadResult, type EventStreamLike } from './http'
 import { MockResearchApi, type MockScenario } from './mock'
-import type { ReportResponse, ResearchPlan, TaskSnapshot } from './types'
+import type { ReportResponse, ResearchPlan, SourceMode, TaskSnapshot } from './types'
 
 export type ApiMode = 'live' | 'mock'
 
 export interface ResearchApi {
   readonly mode: ApiMode
-  health(): Promise<{ status: string }>
-  createResearch(topic: string): Promise<{ thread_id: string }>
+  health(): Promise<{ status: string; default_source_mode?: SourceMode }>
+  createResearch(topic: string, sourceMode?: SourceMode): Promise<{ thread_id: string }>
   getStatus(threadId: string): Promise<TaskSnapshot>
   resume(
     threadId: string,
@@ -35,7 +35,7 @@ export interface ResearchApi {
 export const liveApi: ResearchApi = {
   mode: 'live',
   health: () => http.health(),
-  createResearch: (topic) => http.createResearch(topic),
+  createResearch: (topic, sourceMode) => http.createResearch(topic, sourceMode),
   getStatus: (id) => http.getStatus(id),
   resume: (id, body) => http.resume(id, body),
   continueTask: (id) => http.continueTask(id),

@@ -21,3 +21,4 @@ __pycache__/
 deep-research/reports/*
 !deep-research/reports/eval/
 checkpoints.sqlite3*
+kb_uploads/

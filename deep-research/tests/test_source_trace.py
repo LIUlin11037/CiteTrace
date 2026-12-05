@@ -4,6 +4,22 @@ from deep_research.core.report import REFERENCES_HEADING, reference_text, report
 from deep_research.core.sources import SourceReads
 
 
+def test_local_evidence_uses_only_indexed_excerpt_and_page() -> None:
+    reads = SourceReads()
+    reads.record("search_knowledge_base", {}, wrap_tool_output(
+        "search_knowledge_base",
+        "[1] 来源：annual.pdf\n位置：p7\n标题：年报\n片段：\n> 研发投入 20 亿元。",
+    ))
+    verified = reads.verify_local([
+        evidence("annual.pdf · p7", kind="kb", excerpt="研发投入 20 亿元。"),
+        evidence("annual.pdf · p8", kind="kb"),
+        evidence("other.pdf · p7", kind="kb"),
+    ])
+    assert len(verified) == 1
+    assert verified[0].url == "annual.pdf · p7"
+    assert verified[0].raw_excerpt == "研发投入 20 亿元。"
+
+
 def evidence(url: str, kind: str = "web", excerpt: str = "原文 片段") -> Evidence:
     return Evidence.model_validate({
         "sub_question_id": "q1", "source_type": kind, "title": "来源",

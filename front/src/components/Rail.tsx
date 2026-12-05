@@ -95,7 +95,7 @@ export function Rail({
 
       <div className="rail__foot">
         <div className="row-between">
-          <span className="label">数据源</span>
+          <span className="label">后端连接</span>
           <span className="label label-bright">{resolvedMode === 'mock' ? 'SIMULATOR' : 'LIVE API'}</span>
         </div>
         <div className="seg" role="group" aria-label="数据源模式">

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 RoleName = Literal["planner", "researcher", "critic", "writer"]
+SourceMode = Literal["online", "offline"]
 
 
 class ModelConfig(BaseModel):
@@ -106,7 +107,7 @@ class Settings(BaseSettings):
     # online ：联网取证（arxiv/github/web），现状
     # offline：只读本地知识库（kb_chunks），可断网运行、用于内网/保密场景
     # 模式只决定"装载哪些 MCP server"，编排/审校/引用核验完全共用。
-    source_mode: Literal["online", "offline"] = "online"
+    source_mode: SourceMode = "online"
 
     # 知识库文件根目录：kb 里存的是相对路径（可移植），解析时拼到这里。
     # 宿主机与容器用不同的绝对路径也能工作（容器挂载 reports 到 /app/reports）。

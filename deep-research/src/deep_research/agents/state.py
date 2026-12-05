@@ -17,6 +17,8 @@ from typing import Annotated, Any, Literal, NotRequired, Required, TypedDict
 from langgraph.graph.message import add_messages
 from pydantic import BaseModel, Field
 
+from deep_research.core.config import SourceMode
+
 SourceType = Literal["arxiv", "github", "web", "kb"]  # kb = 本地知识库文档
 ReadScope = Literal["page", "abstract", "repository"]
 
@@ -94,6 +96,7 @@ class CompletedQuestion(TypedDict):
 class ResearchState(TypedDict, total=False):
     # topic 由入口 initial_input 必定提供；其余通道按阶段产出，故整体 total=False。
     topic: Required[str]
+    source_mode: SourceMode
     plan: ResearchPlan | None
     plan_approved: bool
 
@@ -116,6 +119,7 @@ class ResearcherInput(TypedDict):
 
     topic: str
     sub_question: SubQuestion
+    source_mode: NotRequired[SourceMode]
     round: NotRequired[int]
 
 

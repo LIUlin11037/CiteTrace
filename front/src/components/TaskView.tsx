@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ResearchApi } from '../api'
 import type { ResearchPlan } from '../api/types'
-import { isActiveStatus, STAGE_LABEL } from '../api/types'
+import { isActiveStatus, SOURCE_MODE_LABEL, STAGE_LABEL } from '../api/types'
 import { useToast } from '../hooks/useToasts'
 import { useNow } from '../hooks/useNow'
 import { formatDateTime, shortId } from '../lib/format'
@@ -113,6 +113,7 @@ export function TaskView({
               <span className="label label-bright">TASK</span>
               <span className="label">{shortId(threadId, 10, 8)}</span>
               <StatusBadge status={status} />
+              {snapshot?.source_mode && <Badge>{SOURCE_MODE_LABEL[snapshot.source_mode]}</Badge>}
               {stage && status !== 'awaiting_approval' && status !== 'completed' && status !== 'stopped' && (
                 <Badge tone="cyan">
                   {STAGE_LABEL[stage]?.cn ?? stage} · {STAGE_LABEL[stage]?.en ?? stage.toUpperCase()}

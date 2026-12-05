@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getApi, liveApi, type ApiMode, type MockScenario } from './api'
 import { toDisplayMessage } from './api/errors'
+import type { SourceMode } from './api/types'
 import { HomeView } from './components/HomeView'
 import { Rail } from './components/Rail'
 import { TaskView } from './components/TaskView'
@@ -42,6 +43,7 @@ function Workspace() {
     return route.name === 'task' ? taskMode(route.id) : 'live'
   })
   const [health, setHealth] = useState<'unknown' | 'ok' | 'down'>('unknown')
+  const [defaultSourceMode, setDefaultSourceMode] = useState<SourceMode>()
   const [autoFallback, setAutoFallback] = useState(false)
   const [sessions, setSessions] = useState(() => loadSessions(resolvedMode))
   const [editingName, setEditingName] = useState<{ id: string; value: string } | null>(null)
@@ -114,10 +116,11 @@ function Workspace() {
 
       if (!cancelled) setHealth('unknown')
       try {
-        await liveApi.health()
+        const result = await liveApi.health()
         if (cancelled) return
         if (prefs.mode === 'live' || route.name === 'home') setResolvedMode('live')
         setHealth('ok')
+        setDefaultSourceMode(result.default_source_mode)
         setAutoFallback(false)
       } catch {
         if (cancelled) return
@@ -162,11 +165,11 @@ function Workspace() {
 
   // —— 创建任务 ——
   const handleCreate = useCallback(
-    async (topic: string): Promise<{ ok: boolean; error?: unknown }> => {
+    async (topic: string, sourceMode?: SourceMode): Promise<{ ok: boolean; error?: unknown }> => {
       if (submitting) return { ok: false, error: new Error('正在提交，请稍候') }
       setSubmitting(true)
       try {
-        const { thread_id } = await api.createResearch(topic)
+        const { thread_id } = await api.createResearch(topic, sourceMode)
         touchSession(thread_id, topic)
         navigate({ name: 'task', id: thread_id })
         toast.push('success', '任务已创建，正在生成研究计划')
@@ -280,7 +283,8 @@ function Workspace() {
             )}
 
             {route.name === 'home' ? (
-              <HomeView mode={resolvedMode} submitting={submitting} onSubmit={handleCreate} onOpenId={openById} />
+              <HomeView mode={resolvedMode} defaultSourceMode={defaultSourceMode}
+                submitting={submitting} onSubmit={handleCreate} onOpenId={openById} />
             ) : (
               <TaskView
                 key={`${route.id}:${navSeq}`}

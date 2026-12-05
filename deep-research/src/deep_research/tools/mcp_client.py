@@ -22,13 +22,13 @@ from typing import Any
 from langchain_core.tools import BaseTool, StructuredTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
-from deep_research.core.config import get_settings
+from deep_research.core.config import SourceMode, get_settings
 from deep_research.core.context import estimate_tokens, trim_document
 from deep_research.core.guard import wrap_tool_output
 
 logger = logging.getLogger(__name__)
 
-_tools_cache: list[BaseTool] | None = None
+_tools_cache: dict[SourceMode | None, list[BaseTool]] = {}
 _cache_lock = asyncio.Lock()
 
 _BARE_INTERPRETERS = {"python", "python3", "python.exe", "py"}
@@ -86,7 +86,7 @@ def _child_env(extra: dict[str, str] | None) -> dict[str, str]:
     return {**base, **inherited, **_hf_child_env(), **(extra or {})}
 
 
-def _server_params() -> dict[str, dict[str, Any]]:
+def _server_params(source_mode: SourceMode | None = None) -> dict[str, dict[str, Any]]:
     """Resolve configured MCP servers into launch params, honouring source_mode.
 
     offline 模式只保留 ``network=False`` 的 server（如本地知识库）。过滤发生在
@@ -94,11 +94,13 @@ def _server_params() -> dict[str, dict[str, Any]]:
     能力的边界由配置决定，不靠运行时判断。
     """
     settings = get_settings()
-    offline = settings.source_mode == "offline"
+    offline = (source_mode or settings.source_mode) == "offline"
     servers: dict[str, dict[str, Any]] = {}
     for name, cfg in settings.parse_mcp_servers().items():
         if offline and cfg.network:
             logger.info("offline 模式：跳过网络类 MCP server %s", name)
+            continue
+        if source_mode == "online" and not cfg.network:
             continue
         if cfg.transport == "stdio":
             if not cfg.command:
@@ -175,27 +177,28 @@ def _guarded(tool: BaseTool) -> BaseTool:
         return tool
 
 
-async def get_mcp_tools() -> list[BaseTool]:
+async def get_mcp_tools(source_mode: SourceMode | None = None) -> list[BaseTool]:
     """All tools from all configured MCP servers (cached after first load)."""
-    global _tools_cache
     async with _cache_lock:
-        if _tools_cache is not None:
-            return _tools_cache
+        if source_mode in _tools_cache:
+            return _tools_cache[source_mode]
 
-        servers = _server_params()
-        if not servers:
-            if get_settings().source_mode == "offline":
-                # 离线模式没有可用工具 = 取不到任何证据 = 报告必然空转。
-                # 这里必须硬失败：静默地"工具缺失"会产出一份看似正常、实则
-                # 无据可查的报告，比报错糟糕得多。
-                raise RuntimeError(
-                    "offline 模式没有任何可用 MCP server：请确认 DR_MCP_SERVERS 中"
-                    "至少有 {network: false} 的知识库 server（如 kb）"
-                )
-            logger.warning("no MCP servers configured; researchers will run tool-less")
-            _tools_cache = []
-            return _tools_cache
+        if source_mode == "offline":
+            from deep_research.core.kb_tools import (
+                list_knowledge_base_documents,
+                search_knowledge_base,
+            )
 
+            # Use the same configured KB as the upload API, even if no MCP
+            # subprocess is configured or its startup is slow on Windows.
+            local = [
+                _guarded(StructuredTool.from_function(coroutine=func))
+                for func in (search_knowledge_base, list_knowledge_base_documents)
+            ]
+            _tools_cache[source_mode] = local
+            return local
+
+        servers = _server_params(source_mode)
         tools: list[BaseTool] = []
         for name, params in servers.items():
             try:
@@ -208,11 +211,12 @@ async def get_mcp_tools() -> list[BaseTool]:
             except Exception:
                 logger.exception("mcp server %s: failed to load, skipped", name)
 
-        _tools_cache = tools
-        return _tools_cache
+        if not tools and (source_mode or get_settings().source_mode) == "offline":
+            raise RuntimeError("offline 本地知识库工具不可用，请检查 PostgreSQL 和知识库配置")
+        _tools_cache[source_mode] = tools
+        return tools
 
 
 def reset_tool_cache() -> None:
     """Tests and long-running servers call this after MCP config changes."""
-    global _tools_cache
-    _tools_cache = None
+    _tools_cache.clear()
