@@ -31,6 +31,8 @@ _ALLOWED_MSGPACK_MODULES = [
         "Evidence",
         "EvidenceBundle",
         "CritiqueResult",
+        "CritiqueIssue",
+        "FollowUp",
     )
 ]
 

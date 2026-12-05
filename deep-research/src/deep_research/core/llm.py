@@ -23,6 +23,7 @@ from langchain_core.messages import BaseMessage
 from langchain_core.runnables import Runnable, RunnableLambda
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_openai import ChatOpenAI
+from openai import APIConnectionError
 from pydantic import BaseModel, SecretStr, ValidationError
 from tenacity import (
     retry,
@@ -127,6 +128,20 @@ class LLMCallError(Exception):
     """Raised when an LLM call fails after all retries."""
 
 
+class LLMConnectionError(LLMCallError):
+    """A model request could not reach the provider after local retries."""
+
+
+def is_model_connection_error(exc: BaseException) -> bool:
+    """Recognize model transport errors through explicit node error wrappers."""
+    current: BaseException | None = exc
+    while current is not None:
+        if isinstance(current, (LLMConnectionError, APIConnectionError, httpx.TransportError)):
+            return True
+        current = current.__cause__
+    return False
+
+
 @retry(
     retry=retry_if_exception_type((TimeoutError, ConnectionError, LLMCallError)),
     stop=stop_after_attempt(5),
@@ -152,8 +167,8 @@ async def invoke_with_retry(runnable: Runnable[Any, TOut], input_: dict[str, Any
             # retryable: the next attempt usually emits the tool call.
             raise LLMCallError("structured output returned None (no tool call emitted)")
         return result
-    except (TimeoutError, ConnectionError):
-        raise
+    except (TimeoutError, ConnectionError) as exc:
+        raise LLMConnectionError(str(exc) or "Model connection timed out") from exc
     except ValidationError as exc:
         raise LLMCallError(f"malformed structured output: {exc}") from exc
     except OutputParserException as exc:
@@ -163,23 +178,15 @@ async def invoke_with_retry(runnable: Runnable[Any, TOut], input_: dict[str, Any
         # eval 2026-10-14 (gq-graph-rag). Re-sampling usually fixes it.
         raise LLMCallError(f"tool-call parse failure: {exc}") from exc
     except Exception as exc:  # provider 5xx / rate limit surface as APIError
+        if is_model_connection_error(exc):
+            raise LLMConnectionError(str(exc)) from exc
         if _is_transient(exc):
             raise LLMCallError(str(exc)) from exc
         raise
 
 
 def _is_transient(exc: Exception) -> bool:
-    """Network-level failures and 429/5xx are worth another attempt.
-
-    openai wraps httpx errors (APIConnectionError / APITimeoutError) and does
-    NOT carry a status code, so class-name checks alone miss them — check the
-    httpx transport error and its `__cause__` chain. Observed 2026-10-14: a
-    network blip failed 17 of 26 benchmark questions outright because these
-    were treated as permanent.
-    """
-    for err in (exc, exc.__cause__):
-        if isinstance(err, httpx.TransportError):
-            return True
+    """Retry rate limits, provider-side failure and legacy transport wrappers."""
     status = getattr(exc, "status_code", None) or getattr(
         getattr(exc, "response", None), "status_code", None
     )

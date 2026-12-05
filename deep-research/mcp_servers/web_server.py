@@ -19,7 +19,7 @@ from mcp.server.fastmcp import FastMCP
 mcp = FastMCP("web")
 
 _TIMEOUT = float(os.environ.get("WEB_TIMEOUT", "25"))
-_UA = "Mozilla/5.0 (compatible; deep-research-agent/0.1)"
+_UA = "Mozilla/5.0 (compatible; CiteTrace/0.1)"
 
 
 def _strip_html(html: str) -> str:
@@ -123,7 +123,7 @@ async def fetch_page(url: str, max_chars: int = 6000) -> str:
     text = _strip_html(resp.text)
     if len(text) > cap:
         text = text[:cap] + "\n... [truncated]"
-    return f"Content of {url}:\n\n{text}"
+    return f"Content of {resp.url}:\n\n{text}"
 
 
 if __name__ == "__main__":

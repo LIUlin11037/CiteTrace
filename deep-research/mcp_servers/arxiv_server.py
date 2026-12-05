@@ -34,7 +34,7 @@ def _parse_entries(xml_text: str) -> list[dict[str, str]]:
         arxiv_id = _text(entry.find(f"{_ATOM}id"))
         out.append(
             {
-                "arxiv_id": arxiv_id.rsplit("/", 1)[-1],
+                "arxiv_id": arxiv_id.split("/abs/", 1)[-1],
                 "title": _text(entry.find(f"{_ATOM}title")),
                 "summary": _text(entry.find(f"{_ATOM}summary")),
                 "published": _text(entry.find(f"{_ATOM}published"))[:10],

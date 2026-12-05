@@ -1,4 +1,4 @@
-"""Standalone MCP servers for the deep-research system.
+"""Standalone MCP servers for CiteTrace.
 
 Each server is a self-contained stdio process exposing tools via the official
 MCP SDK. They are launched by ``tools/mcp_client.py`` based on the

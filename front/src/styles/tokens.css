@@ -1,0 +1,110 @@
+/* =========================================================
+   CITETRACE — 设计令牌
+   视觉参考：终末地官网的克制感 —— 大面积留白、干净的浅色表面、
+   柔和阴影替代硬边框、圆角控件、黄色只作为块面与指示使用。
+   ========================================================= */
+
+:root {
+  /* —— 画布与表面（默认白板模式） —— */
+  --canvas: #f1f2f4;
+  --surface: #ffffff;
+  --surface-2: #f7f8fa;
+  --surface-3: #eef0f3;
+
+  --line: #e7e9ed;
+  --line-2: #dadde3;
+  --line-3: #c7ccd4;
+
+  --ink: #15171b;
+  --ink-2: #4b515b;
+  --ink-3: #858c97;
+  --ink-4: #a9afb9;
+
+  /* —— 强调色：黄色只做填充与指示，文字用深金 —— */
+  --accent: #ffd400;
+  --accent-soft: #fff5bf;
+  --accent-text: #8a6a00;
+  --accent-ink: #15171b;
+
+  --green: #17994f;
+  --green-soft: #e8f6ee;
+  --red: #d5342c;
+  --red-soft: #fdeceb;
+  --amber: #b26a00;
+  --amber-soft: #fdf2e0;
+  --cyan: #0b7c9c;
+  --cyan-soft: #e6f4f8;
+  --violet: #6a3fd0;
+  --violet-soft: #f0ebfd;
+
+  /* —— 圆角 —— */
+  --radius-xs: 4px;
+  --radius-sm: 7px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* —— 阴影：靠层次而不是线条 —— */
+  --shadow-1: 0 1px 2px rgba(21, 23, 27, 0.04);
+  --shadow-2: 0 1px 2px rgba(21, 23, 27, 0.04), 0 14px 34px -22px rgba(21, 23, 27, 0.24);
+  --shadow-3: 0 28px 64px -30px rgba(21, 23, 27, 0.36);
+
+  --glow-accent: rgba(255, 212, 0, 0.1);
+  --glow-cyan: rgba(11, 124, 156, 0.05);
+
+  /* —— 字体 —— */
+  --font-display: 'Barlow Condensed', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-body: 'Barlow', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+
+  /* —— 尺寸 —— */
+  --pad: 22px;
+  --gap: 18px;
+  --rail: 248px;
+  --topbar: 60px;
+
+  /* —— 动效曲线 —— */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* —— 暗色（可选） —— */
+[data-theme='dark'] {
+  --canvas: #101114;
+  --surface: #17191d;
+  --surface-2: #1c1f24;
+  --surface-3: #23262c;
+
+  --line: #262a31;
+  --line-2: #323741;
+  --line-3: #434a55;
+
+  --ink: #f2f4f7;
+  --ink-2: #b9bfc9;
+  --ink-3: #858c97;
+  --ink-4: #5c636e;
+
+  --accent: #ffd400;
+  --accent-soft: rgba(255, 212, 0, 0.14);
+  --accent-text: #ffd400;
+  --accent-ink: #15171b;
+
+  --green: #3ddc84;
+  --green-soft: rgba(61, 220, 132, 0.12);
+  --red: #ff5a4f;
+  --red-soft: rgba(255, 90, 79, 0.13);
+  --amber: #ffab2e;
+  --amber-soft: rgba(255, 171, 46, 0.13);
+  --cyan: #4fd2f0;
+  --cyan-soft: rgba(79, 210, 240, 0.12);
+  --violet: #b79cff;
+  --violet-soft: rgba(183, 156, 255, 0.13);
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 36px -24px rgba(0, 0, 0, 0.7);
+  --shadow-3: 0 30px 70px -32px rgba(0, 0, 0, 0.8);
+
+  --glow-accent: rgba(255, 212, 0, 0.1);
+  --glow-cyan: rgba(79, 210, 240, 0.08);
+}

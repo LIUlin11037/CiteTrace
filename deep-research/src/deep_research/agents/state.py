@@ -5,18 +5,20 @@ Channel design (the part that breaks if you get it wrong):
   each return a partial list, LangGraph merges them. NEVER overwrite this
   channel — always return only the delta from each node.
 - `messages` uses LangGraph's add_messages reducer for conversational traces.
+- `completed_questions` records successful branches, including empty results.
 - Everything else is last-write-wins, owned by exactly one node.
 """
 
 from __future__ import annotations
 
 import operator
-from typing import Annotated, Any, Literal, Required, TypedDict
+from typing import Annotated, Any, Literal, NotRequired, Required, TypedDict
 
 from langgraph.graph.message import add_messages
 from pydantic import BaseModel, Field
 
 SourceType = Literal["arxiv", "github", "web", "kb"]  # kb = 本地知识库文档
+ReadScope = Literal["page", "abstract", "repository"]
 
 
 class SubQuestion(BaseModel):
@@ -42,6 +44,9 @@ class Evidence(BaseModel):
         description="Atomic factual claims taken from THIS source, no synthesis"
     )
     raw_excerpt: str = Field(default="", description="Short verbatim excerpt, truncated")
+    read_scope: ReadScope | None = Field(
+        default=None, description="Filled by the source collector from the actual tool response"
+    )
 
 
 class EvidenceBundle(BaseModel):
@@ -79,6 +84,13 @@ class CritiqueResult(BaseModel):
     summary: str = ""
 
 
+class CompletedQuestion(TypedDict):
+    id: str
+    question: str
+    round: int
+    evidence_count: int
+
+
 class ResearchState(TypedDict, total=False):
     # topic 由入口 initial_input 必定提供；其余通道按阶段产出，故整体 total=False。
     topic: Required[str]
@@ -87,6 +99,7 @@ class ResearchState(TypedDict, total=False):
 
     # merged across parallel researchers via operator.add
     evidences: Annotated[list[Evidence], operator.add]
+    completed_questions: Annotated[list[CompletedQuestion], operator.add]
 
     critique: CritiqueResult | None
     critique_rounds: int
@@ -103,6 +116,7 @@ class ResearcherInput(TypedDict):
 
     topic: str
     sub_question: SubQuestion
+    round: NotRequired[int]
 
 
 def dedup_evidences(evidences: list[Evidence]) -> list[Evidence]:

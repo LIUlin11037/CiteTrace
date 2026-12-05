@@ -1,0 +1,278 @@
+/* =========================================================
+   报告层：Markdown 成稿、脚注、引用标记
+   ========================================================= */
+
+.md {
+  font-size: 14.5px;
+  line-height: 1.85;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.md > *:first-child {
+  margin-top: 0;
+}
+
+.md > *:last-child {
+  margin-bottom: 0;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  margin: 1.7em 0 0.7em;
+}
+
+.md h1 {
+  font-size: 28px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.md h2 {
+  font-size: 21px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.md h2::before {
+  content: '';
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--accent);
+  flex: none;
+}
+
+.md h3 {
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.md h3::before {
+  content: '// ';
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-4);
+}
+
+.md p {
+  margin: 0.8em 0;
+}
+
+.md strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.md ul,
+.md ol {
+  margin: 0.8em 0;
+  padding-left: 1.4em;
+}
+
+.md li {
+  margin: 0.35em 0;
+}
+
+.md li::marker {
+  color: var(--ink-4);
+}
+
+.md blockquote {
+  margin: 1.1em 0;
+  padding: 14px 18px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.md blockquote p {
+  margin: 0.35em 0;
+}
+
+.md hr {
+  border: 0;
+  height: 1px;
+  background: var(--line);
+  margin: 1.8em 0;
+}
+
+.md code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-3);
+  color: var(--accent-text);
+}
+
+.md pre {
+  margin: 1.1em 0;
+  padding: 14px 16px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  overflow-x: auto;
+}
+
+.md pre code {
+  padding: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.md table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 1.2em 0;
+  font-size: 13.5px;
+  display: block;
+  overflow-x: auto;
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.md thead th {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  text-align: left;
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.md tbody td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.md tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.md tbody tr:hover td {
+  background: var(--surface-2);
+}
+
+.md img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+}
+
+/* —— 脚注引用：上标小胶囊 —— */
+.md .footnote-ref {
+  font-size: 0;
+  vertical-align: super;
+  line-height: 0;
+}
+
+.md .footnote-ref a {
+  display: inline-block;
+  min-width: 18px;
+  padding: 2px 5px;
+  margin: 0 1px;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  color: var(--accent-ink);
+  background: var(--accent);
+  transition:
+    background 0.25s var(--ease-out),
+    color 0.25s var(--ease-out),
+    transform 0.25s var(--ease-out);
+}
+
+.md .footnote-ref a:hover,
+.md .footnote-ref a:focus-visible {
+  background: var(--ink);
+  color: #ffffff;
+  transform: translateY(-1px);
+  text-decoration: none;
+  outline: none;
+}
+
+/* —— 脚注定义区 —— */
+.md .footnotes-sep {
+  margin: 2.4em 0 1.2em;
+  height: 1px;
+  border: 0;
+  background: var(--line);
+}
+
+.md .footnotes {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.md .footnotes-list {
+  padding-left: 1.5em;
+}
+
+.md .footnote-item {
+  margin: 0.5em 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  transition: background 0.4s var(--ease-out);
+}
+
+.md .footnote-item:target {
+  background: var(--accent-soft);
+  color: var(--ink-2);
+}
+
+.md .footnote-backref {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-decoration: none;
+  color: var(--ink-3);
+  background: var(--surface-3);
+  transition:
+    background 0.25s var(--ease-out),
+    color 0.25s var(--ease-out);
+}
+
+.md .footnote-backref:hover,
+.md .footnote-backref:focus-visible {
+  color: var(--accent-ink);
+  background: var(--accent);
+  text-decoration: none;
+  outline: none;
+}
+
+/* —— 从右侧索引跳转时的强调 —— */
+.md .cite-flash {
+  animation: cite-flash 1.6s var(--ease-out);
+}
+
+@keyframes cite-flash {
+  0% {
+    background: var(--accent);
+  }
+  100% {
+    background: transparent;
+  }
+}

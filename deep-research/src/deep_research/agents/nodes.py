@@ -32,6 +32,8 @@ from deep_research.agents.state import (
 from deep_research.core import guard
 from deep_research.core.config import get_settings
 from deep_research.core.llm import get_chat_model, invoke_with_retry, structured_output
+from deep_research.core.report import REFERENCES_HEADING, reference_text
+from deep_research.core.sources import SourceReads
 from deep_research.tools.mcp_client import get_mcp_tools
 
 logger = logging.getLogger(__name__)
@@ -128,24 +130,15 @@ def _build_reference_list(body: str, evidences: list[Evidence]) -> str:
     cited = sorted({int(n) for n in _CITED_FOOTNOTE.findall(body)})
     if not cited:
         cited = list(range(1, len(evidences) + 1))
-    lines = []
-    for n in cited:
-        ev = evidences[n - 1]
-        suffix = f", {ev.published_at}" if ev.published_at else ""
-        lines.append(f"[^{n}]: {ev.title} — {ev.url}（{ev.source_type}{suffix}）")
-    return "\n".join(lines)
+    return "\n".join(f"[^{n}]: {reference_text(evidences[n - 1])}" for n in cited)
 
 # ---------------------------------------------------------------------------
 # Planner
 # ---------------------------------------------------------------------------
 
 
-async def planner_node(state: ResearchState) -> dict[str, Any]:
-    """Draft a research plan, then pause for human approval (HITL).
-
-    The interrupt payload is what CLI/API surfaces to the user. Resume with
-    Command(resume={"approved": bool, "edited_plan": dict | None}).
-    """
+async def draft_plan_node(state: ResearchState) -> dict[str, Any]:
+    """Save the generated draft before the human-approval node runs."""
     settings = get_settings()
     runnable = structured_output("planner", ResearchPlan)
 
@@ -182,11 +175,18 @@ async def planner_node(state: ResearchState) -> dict[str, Any]:
         },
     )
 
+    return {"plan": draft, "recalled_memories": recalled}
+
+
+async def planner_node(state: ResearchState) -> dict[str, Any]:
+    """Pause at the saved plan and apply the user's approval or edits."""
+    draft = state.get("plan")
     decision: dict[str, Any] = interrupt(
         {
             "type": "approve_plan",
             "topic": state["topic"],
-            "plan": draft.model_dump(),
+            "plan": draft.model_dump() if draft else None,
+            "recalled_memories": state.get("recalled_memories", []),
             "hint": "批准计划，或提交 edited_plan 覆盖后再批准",
         }
     )
@@ -196,7 +196,7 @@ async def planner_node(state: ResearchState) -> dict[str, Any]:
         plan = ResearchPlan(**decision["edited_plan"])
     approved = bool(decision.get("approved", True))
 
-    return {"plan": plan, "plan_approved": approved, "recalled_memories": recalled}
+    return {"plan": plan, "plan_approved": approved}
 
 
 def route_after_planner(state: ResearchState) -> list[Any]:
@@ -220,6 +220,7 @@ def route_after_planner(state: ResearchState) -> list[Any]:
 _EXTRACTION_INSTRUCTION = (
     "工具调研结束。现在把收集到的材料结构化为 EvidenceBundle："
     "每条证据对应一个真实访问过的来源（URL 必须来自工具返回，禁止编造）；"
+    "仅出现在搜索结果中的链接不能引用；只读到论文摘要时，证据限于摘要直接支持的内容；"
     "key_points 只记录该来源直接支持的原子事实；raw_excerpt 保留原文关键句；"
     "最后自评 confidence 并写下 gap_notes。"
 )
@@ -237,6 +238,7 @@ async def researcher_node(input_: ResearcherInput) -> dict[str, Any]:
     sq: SubQuestion = input_["sub_question"]
     tools = await get_mcp_tools()
     tools_by_name = {t.name: t for t in tools}
+    source_reads = SourceReads()
 
     model = get_chat_model("researcher").bind_tools(tools)
     transcript: list[BaseMessage] = [
@@ -255,7 +257,7 @@ async def researcher_node(input_: ResearcherInput) -> dict[str, Any]:
 
     # ---- ReAct loop (explicit, budget-capped) ----
     for _ in range(settings.max_researcher_steps):
-        ai: AIMessage = await model.ainvoke(transcript)
+        ai: AIMessage = await invoke_with_retry(model, {"messages": transcript})
         transcript.append(ai)
         if not ai.tool_calls:
             break
@@ -266,6 +268,7 @@ async def researcher_node(input_: ResearcherInput) -> dict[str, Any]:
             else:
                 try:
                     result = await tool.ainvoke(call["args"])
+                    source_reads.record(tool.name, call["args"], str(result))
                 except Exception as exc:  # a dead source must not kill the branch
                     result = f"error: {type(exc).__name__}: {exc}"
             transcript.append(
@@ -302,6 +305,7 @@ async def researcher_node(input_: ResearcherInput) -> dict[str, Any]:
 
             if resolve_kb_path(ev.url.split(" · ")[0].strip()).exists():
                 ev.source_type = "kb"
+                ev.read_scope = None
                 kept.append(ev)
             else:
                 dropped += 1
@@ -312,6 +316,11 @@ async def researcher_node(input_: ResearcherInput) -> dict[str, Any]:
                 dropped,
             )
         bundle.evidences = kept
+    else:
+        verified = source_reads.verify(bundle.evidences)
+        if dropped := len(bundle.evidences) - len(verified):
+            logger.info("researcher %s: 丢弃 %d 条未与读取结果匹配的联网来源", sq.id, dropped)
+        bundle.evidences = verified
 
     # 注入痕迹检测：只留痕、不改内容。评测集里就有讨论"提示注入"的正常题目，
     # 静默删改会污染报告，所以这里只告警，供 trace / 日志审计。
@@ -429,6 +438,7 @@ def route_after_critic(state: ResearchState) -> Any:
             "researcher",
             ResearcherInput(
                 topic=state["topic"],
+                round=state.get("critique_rounds", 0),
                 sub_question=SubQuestion(
                     id=fu.id, question=fu.question, rationale=fu.rationale
                 ),
@@ -537,7 +547,7 @@ async def writer_node(state: ResearchState) -> dict[str, Any]:
     if dropped:
         logger.warning("剔除越界引用标记 %s（证据仅 %d 条）", dropped[:6], len(evidences))
 
-    report = body.rstrip() + "\n\n" + "## 参考来源\n\n" + _build_reference_list(body, evidences)
+    report = body.rstrip() + REFERENCES_HEADING + _build_reference_list(body, evidences)
 
     if get_settings().enable_long_term_memory:
         await _store_memories(state["topic"], report, evidences)

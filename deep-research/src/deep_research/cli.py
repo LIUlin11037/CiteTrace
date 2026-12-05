@@ -26,7 +26,7 @@ from deep_research.agents.graph import build_graph, initial_input, new_thread_co
 from deep_research.core.persistence import open_checkpointer
 from deep_research.core.tracing import apply_tracing, flush_tracing
 
-app = typer.Typer(add_completion=False, help="Deep Research Agent CLI")
+app = typer.Typer(add_completion=False, help="CiteTrace CLI")
 console = Console()
 
 
@@ -102,7 +102,7 @@ def run(
     topic: str = typer.Argument(..., help="研究课题"),
     output: Path | None = typer.Option(None, "--output", "-o", help="报告输出路径"),
 ) -> None:
-    """对给定课题执行一次深度研究。"""
+    """使用 CiteTrace 对给定课题执行一次深度研究。"""
     from deep_research.core.compat import use_compatible_event_loop
 
     use_compatible_event_loop()

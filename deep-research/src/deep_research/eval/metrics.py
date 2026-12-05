@@ -72,7 +72,7 @@ def _pct(value: float | None) -> str:
 
 def render_markdown(summary: EvalSummary) -> str:
     lines = [
-        "# Deep Research 评测报告",
+        "# CiteTrace 评测报告",
         "",
         f"- 题数：{summary.n_questions}",
         f"- 引用存在率（程序核验）：**{summary.mean_citation_existence:.1%}**",

@@ -13,6 +13,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.playwright-mcp/
 
 # ---- 项目产物 ----
 # 评测产物（报告 + 汇总）要进仓库：它们是 README 里所有数字的复现依据。

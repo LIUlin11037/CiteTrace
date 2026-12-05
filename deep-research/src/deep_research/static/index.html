@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Deep Research Agent</title>
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<title>CiteTrace</title>
+<script src="https://cdn.jsdelivr.net/npm/markdown-it@14.1.0/dist/markdown-it.min.js"></script>
 <style>
   :root {
     --bg: #f6f7f9;
@@ -35,10 +35,44 @@
   }
   header h1 { margin: 0; font-size: 18px; font-weight: 600; }
   header p { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 18px 24px 60px; }
+  .wrap {
+    max-width: 1420px;
+    margin: 0 auto;
+    padding: 18px 24px 60px;
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    align-items: start;
+    gap: 18px;
+  }
+  .session-nav h2 { color: var(--text); font-size: 14px; letter-spacing: 0; }
+  .new-session, .session-link {
+    display: block;
+    border-radius: 6px;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .new-session { border: 1px solid var(--border); padding: 7px 10px; margin-bottom: 12px; }
+  #session-list { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
+  .session-link { padding: 7px 10px; border: 1px solid transparent; }
+  .session-link:hover, .new-session:hover { background: var(--bg); }
+  .session-link[aria-current="page"] { background: var(--accent-soft); border-color: #cbdcfe; }
+  .session-link:focus-visible, .new-session:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .session-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .session-state, #session-info, #session-empty { color: var(--muted); font-size: 12px; }
+  #session-empty { margin: 0; }
+  #session-info { margin: 5px 0 0; }
+  #start:disabled { color: var(--muted); background: var(--panel); border-color: var(--border); opacity: 1; }
+  @media (max-width: 720px) {
+    .wrap { grid-template-columns: 1fr; padding-inline: 14px; }
+    #session-list { max-height: 190px; }
+  }
   .row { display: flex; gap: 10px; align-items: center; }
   input[type="text"] {
     flex: 1;
+    min-width: 0;
     padding: 10px 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -64,8 +98,28 @@
     background: var(--panel);
     color: var(--accent);
   }
+  .session-entry + .session-entry { border-top: 1px solid var(--border); }
+  .session-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 6px 6px; }
+  .session-actions button {
+    padding: 3px 5px;
+    border: 0;
+    border-radius: 4px;
+    color: var(--muted);
+    background: transparent;
+    font-size: 12px;
+  }
+  .session-actions button:hover:not(:disabled) { color: var(--accent); background: var(--bg); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #session-dialog { width: min(420px, calc(100% - 32px)); color: var(--text); }
+  #session-dialog::backdrop { background: rgb(31 39 51 / .42); }
+  #session-dialog h2 { color: var(--text); font-size: 16px; }
+  #session-dialog p { overflow-wrap: anywhere; }
+  #session-name { display: block; width: 100%; margin: 4px 0 12px; }
+  #session-dialog .row { justify-content: flex-end; }
+  #session-dialog-error { color: var(--err); }
+  #session-confirm.danger { background: var(--err); border-color: var(--err); }
   .grid { display: grid; grid-template-columns: 320px 1fr; gap: 16px; margin-top: 16px; }
-  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 1060px) { .grid { grid-template-columns: 1fr; } }
   .card {
     background: var(--panel);
     border: 1px solid var(--border);
@@ -83,6 +137,9 @@
   }
   .step.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   .step.done { border-color: #cfe6d9; background: #eef8f2; color: var(--ok); }
+  .step.failed { border-color: #f1c8c8; background: #fff4f4; color: var(--err); }
+  #continue-run { margin-bottom: 10px; }
+  #completed-questions { margin: 0 0 12px; padding-left: 20px; }
   #log { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; max-height: 320px; overflow: auto; }
   #log li { margin-bottom: 3px; }
   #report {
@@ -96,10 +153,17 @@
   #report pre { background: #f6f8fa; padding: 10px; border-radius: 8px; overflow: auto; }
   #report table { border-collapse: collapse; }
   #report th, #report td { border: 1px solid var(--border); padding: 4px 8px; }
+  #downloads { margin-bottom: 12px; }
+  #downloads a { display: inline-block; color: var(--accent); margin: 0 14px 4px 0; }
+  .source-guide { color: var(--muted); font-size: 13px; max-width: 74ch; }
+  .source-index { margin: 3px 0 10px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .source-label { display: inline-block; margin-right: 6px; color: var(--text); font-weight: 600; }
+  .source-index[data-level="arxiv"] .source-label,
+  .source-index[data-level="github"] .source-label { color: var(--accent); }
   .empty { color: var(--muted); font-size: 13px; }
   #approval { display: none; border-color: #f0d9ac; background: #fffaf0; }
   #approval h2 { color: var(--warn); }
-  #plan { margin: 0; padding-left: 20px; }
+  #plan { margin: 0; padding-left: 20px; max-width: 88ch; }
   #plan li { margin-bottom: 6px; }
   #plan .q { font-weight: 600; }
   #plan .why { color: var(--muted); font-size: 12.5px; }
@@ -108,16 +172,57 @@
   #memories ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: 12.5px; }
   #memories li { margin-bottom: 4px; }
   #edit-plan {
-    display: none;
+    min-width: 0;
+    max-width: 88ch;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .plan-question {
+    border-top: 1px solid #eadbbf;
+    padding: 12px 0;
+  }
+  .plan-question-header, .plan-editor-tools { justify-content: space-between; }
+  .plan-question-header h3 { margin: 0; font-size: 14px; }
+  .plan-question label { display: block; margin-top: 8px; font-weight: 500; }
+  .plan-question textarea {
+    display: block;
     width: 100%;
-    height: 160px;
-    margin-top: 10px;
+    min-height: 44px;
+    margin-top: 3px;
     padding: 8px 10px;
     border: 1px solid var(--border);
-    border-radius: 8px;
-    font-family: ui-monospace, Consolas, monospace;
-    font-size: 12.5px;
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
     resize: vertical;
+  }
+  .plan-question textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .plan-remove {
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+    padding: 4px 8px;
+  }
+  .plan-editor-tools { border-top: 1px solid #eadbbf; padding-top: 12px; flex-wrap: wrap; }
+  #plan-count { font-size: 13px; color: var(--muted); }
+  #plan-actions { margin-top: 12px; flex-wrap: wrap; }
+  #edit-plan:not([hidden]) ~ #plan-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: #fffaf0;
+    padding: 8px 0;
   }
   #banner {
     display: none;
@@ -143,31 +248,60 @@
 </head>
 <body>
 <header>
-  <h1>Deep Research Agent</h1>
+  <h1>CiteTrace</h1>
   <p>多智能体深度研究系统 · Planner → Researcher×N → Critic → Writer · 全部结论均可溯源</p>
 </header>
 
 <div class="wrap">
+  <nav class="card session-nav" aria-label="研究会话">
+    <h2>研究会话</h2>
+    <a class="new-session" href="/" id="new-session">新建会话</a>
+    <p id="session-empty">本浏览器还没有研究会话。</p>
+    <ul id="session-list"></ul>
+  </nav>
+  <main aria-label="当前研究">
   <div class="row">
     <input id="topic" type="text" placeholder="输入研究课题，例如：Agentic RAG 的最新进展与工程落地现状"
            autocomplete="off">
     <button id="start">开始调研</button>
   </div>
+  <p id="session-info" hidden></p>
 
   <div id="banner"></div>
 
   <div id="approval" class="card" style="margin-top:16px">
-    <h2>等待人工确认：研究计划</h2>
+    <h2>确认研究计划</h2>
     <ol id="plan"></ol>
     <details id="memories" style="display:none">
       <summary>查看召回的历史记忆</summary>
       <ul id="memories-list"></ul>
     </details>
-    <div class="row" style="margin-top:12px">
+    <fieldset id="edit-plan" hidden>
+      <legend class="sr-only">编辑研究子问题</legend>
+      <div id="plan-fields"></div>
+      <div class="row plan-editor-tools">
+        <button id="add-question" class="ghost" type="button">新增子问题</button>
+        <span id="plan-count" role="status"></span>
+      </div>
+    </fieldset>
+    <div id="plan-actions" class="row">
       <button id="approve">批准并开始调研</button>
-      <button id="toggle-edit" class="ghost">编辑计划（可选）</button>
+      <button id="toggle-edit" class="ghost" aria-controls="edit-plan" aria-expanded="false">编辑计划</button>
     </div>
-    <textarea id="edit-plan" spellcheck="false"></textarea>
+    <template id="plan-question-template">
+      <section class="plan-question" role="group">
+        <div class="row plan-question-header">
+          <h3></h3>
+          <button class="plan-remove" type="button">删除</button>
+        </div>
+        <label>问题
+          <textarea data-field="question" rows="2" required></textarea>
+        </label>
+        <label>调研目的（可选）
+          <textarea data-field="rationale" rows="2"></textarea>
+        </label>
+      </section>
+    </template>
   </div>
 
   <div class="grid">
@@ -182,15 +316,42 @@
       <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">
         <span id="dot" class="status-dot"></span><span id="conn">未连接</span>
       </div>
+      <button id="continue-run" hidden>从保存的阶段继续</button>
+      <div id="question-progress" hidden>
+        <h2>已完成的子问题</h2>
+        <ul id="completed-questions"></ul>
+      </div>
       <ul id="log"></ul>
     </div>
 
     <div class="card">
       <h2>研究报告</h2>
+      <p class="source-guide">普通网页提供页面级出处。arXiv 和 GitHub 支持论文编号、仓库、文件等更细的索引，具体定位以引用为准。</p>
+      <div id="downloads" hidden>
+        <a id="download-report">下载带脚注报告</a>
+        <a id="download-clean">下载纯正文</a>
+        <a id="download-evidence">下载引用核查材料</a>
+      </div>
       <div id="report" class="empty">提交课题后，Writer 撰写的内容会在这里逐字流出。</div>
     </div>
   </div>
+  </main>
 </div>
+
+<dialog class="card" id="session-dialog" aria-labelledby="session-dialog-title">
+  <form id="session-form">
+    <h2 id="session-dialog-title"></h2>
+    <p id="session-dialog-message" hidden></p>
+    <label id="session-name-label" for="session-name">会话名称
+      <input id="session-name" type="text" maxlength="100" autocomplete="off">
+    </label>
+    <p id="session-dialog-error" role="alert" hidden></p>
+    <div class="row">
+      <button id="session-cancel" class="ghost" type="button">取消</button>
+      <button id="session-confirm" type="submit">保存名称</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 (function () {
@@ -199,6 +360,20 @@
   var els = {
     topic: document.getElementById("topic"),
     start: document.getElementById("start"),
+    sessionNav: document.querySelector(".session-nav"),
+    sessionList: document.getElementById("session-list"),
+    sessionEmpty: document.getElementById("session-empty"),
+    sessionInfo: document.getElementById("session-info"),
+    newSession: document.getElementById("new-session"),
+    sessionDialog: document.getElementById("session-dialog"),
+    sessionForm: document.getElementById("session-form"),
+    sessionDialogTitle: document.getElementById("session-dialog-title"),
+    sessionDialogMessage: document.getElementById("session-dialog-message"),
+    sessionDialogError: document.getElementById("session-dialog-error"),
+    sessionNameLabel: document.getElementById("session-name-label"),
+    sessionName: document.getElementById("session-name"),
+    sessionCancel: document.getElementById("session-cancel"),
+    sessionConfirm: document.getElementById("session-confirm"),
     banner: document.getElementById("banner"),
     approval: document.getElementById("approval"),
     plan: document.getElementById("plan"),
@@ -207,7 +382,18 @@
     approve: document.getElementById("approve"),
     toggleEdit: document.getElementById("toggle-edit"),
     editPlan: document.getElementById("edit-plan"),
+    planFields: document.getElementById("plan-fields"),
+    planTemplate: document.getElementById("plan-question-template"),
+    addQuestion: document.getElementById("add-question"),
+    planCount: document.getElementById("plan-count"),
     report: document.getElementById("report"),
+    downloads: document.getElementById("downloads"),
+    downloadReport: document.getElementById("download-report"),
+    downloadClean: document.getElementById("download-clean"),
+    downloadEvidence: document.getElementById("download-evidence"),
+    continueRun: document.getElementById("continue-run"),
+    questionProgress: document.getElementById("question-progress"),
+    completedQuestions: document.getElementById("completed-questions"),
     log: document.getElementById("log"),
     dot: document.getElementById("dot"),
     conn: document.getElementById("conn")
@@ -219,16 +405,241 @@
     critic: "Critic 审校证据",
     writer: "Writer 撰写报告"
   };
+  var MAX_PLAN_QUESTIONS = 8; // Keep in sync with ResearchPlan.
+  var SESSION_STORAGE_KEY = "citetrace.research.sessions";
+  var SESSION_LABEL = {
+    draft: "开始调研",
+    starting: "正在启动…",
+    loading: "读取会话…",
+    running: "调研进行中",
+    waiting_model: "等待模型恢复",
+    awaiting_approval: "等待审批",
+    completed: "调研完成",
+    failed: "调研失败",
+    interrupted: "调研已中断",
+    stopped: "调研已结束",
+    unavailable: "会话不可用"
+  };
+  var sessions = readStoredSessions() || [];
+  var sessionAction = null;
 
   var state = {
     threadId: null,
+    status: "draft",
     source: null,
     buffer: "",          // raw markdown accumulated from writer tokens
     renderTimer: null,
-    currentPlan: null
+    currentPlan: null,
+    reportReady: false,
+    sourceIndexes: new Map(),
+    statusTimer: null,
+    statusRequest: 0,
+    actionPending: false
   };
 
+  var markdown = window.markdownit && window.markdownit({ html: false, linkify: true });
+  if (markdown) {
+    markdown.inline.ruler.before("link", "report_citation", function (inline, silent) {
+      if (!inline.src.startsWith("[^", inline.pos)) return false;
+      var match = /^\[\^(\d+)\]/.exec(inline.src.slice(inline.pos));
+      if (!match || !inline.env.citationNumbers.has(match[1])) return false;
+      if (!silent) inline.push("report_citation", "", 0).content = match[1];
+      inline.pos += match[0].length;
+      return true;
+    });
+    markdown.renderer.rules.report_citation = function (tokens, i) {
+      var number = tokens[i].content;
+      return '<sup><a href="#source-' + number + '">[' + number + ']</a></sup>';
+    };
+  }
+
   // ---------- helpers ----------
+
+  function readStoredSessions() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || "[]");
+      return Array.isArray(saved) ? saved.filter(function (session) {
+        return session && isThreadId(session.id) && typeof session.topic === "string";
+      }) : [];
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function isThreadId(value) {
+    return typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+  }
+
+  function sessionHref(threadId) {
+    return "/?thread=" + encodeURIComponent(threadId);
+  }
+
+  function sessionTitle(session) {
+    return session.name || session.topic;
+  }
+
+  function renderSessions() {
+    els.sessionEmpty.hidden = sessions.length > 0;
+    els.sessionList.replaceChildren();
+    sessions.forEach(function (session) {
+      var item = document.createElement("li");
+      item.className = "session-entry";
+      var link = document.createElement("a");
+      link.className = "session-link";
+      link.href = sessionHref(session.id);
+      if (session.id === state.threadId) link.setAttribute("aria-current", "page");
+      var title = document.createElement("span");
+      title.className = "session-title";
+      title.textContent = sessionTitle(session);
+      title.title = title.textContent;
+      var status = document.createElement("span");
+      status.className = "session-state";
+      status.textContent = Object.hasOwn(SESSION_LABEL, session.status)
+        ? SESSION_LABEL[session.status] : "查看会话";
+      link.append(title, status);
+      var actions = document.createElement("div");
+      actions.className = "session-actions";
+      [["rename", "重命名"], ["delete", "删除"]].forEach(function (action) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.dataset.sessionAction = action[0];
+        button.dataset.threadId = session.id;
+        button.textContent = action[1];
+        button.setAttribute("aria-label", action[1] + "会话 " + title.textContent);
+        button.disabled = action[0] === "delete" && ["running", "waiting_model"].includes(session.status);
+        if (button.disabled) button.title = "调研结束后可以删除";
+        actions.appendChild(button);
+      });
+      item.append(link, actions);
+      els.sessionList.appendChild(item);
+    });
+  }
+
+  function saveSessions(next) {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(next));
+    } catch (error) { /* The list can still work until this page closes. */ }
+    sessions = next;
+    renderSessions();
+  }
+
+  function rememberSession(id, topic, status) {
+    if (!isThreadId(id) || !topic) return;
+    var stored = readStoredSessions() || sessions;
+    var existing = stored.find(function (session) { return session.id === id; });
+    if (existing) {
+      if (existing.topic === topic && existing.status === status) return;
+      existing.topic = topic;
+      existing.status = status;
+    } else {
+      stored.unshift({ id: id, topic: topic, status: status });
+    }
+    saveSessions(stored.slice(0, 30));
+  }
+
+  function forgetSession(id) {
+    saveSessions((readStoredSessions() || sessions).filter(function (session) {
+      return session.id !== id;
+    }));
+  }
+
+  function setSessionDialogError(message) {
+    els.sessionDialogError.textContent = message;
+    els.sessionDialogError.hidden = !message;
+  }
+
+  function openSessionAction(button) {
+    var id = button.dataset.threadId;
+    var session = sessions.find(function (item) { return item.id === id; });
+    if (!session) return;
+    var deleting = button.dataset.sessionAction === "delete";
+    sessionAction = { id: id, deleting: deleting };
+    els.sessionDialogTitle.textContent = deleting ? "删除会话" : "重命名会话";
+    els.sessionDialogMessage.hidden = !deleting;
+    els.sessionDialogMessage.textContent = deleting
+      ? "将永久删除「" + sessionTitle(session) + "」的进度和报告。" : "";
+    els.sessionNameLabel.hidden = deleting;
+    els.sessionName.value = deleting ? "" : sessionTitle(session);
+    els.sessionConfirm.textContent = deleting ? "确认删除" : "保存名称";
+    els.sessionConfirm.classList.toggle("danger", deleting);
+    setSessionDialogError("");
+    els.sessionDialog.showModal();
+    if (deleting) els.sessionCancel.focus();
+    else {
+      els.sessionName.focus();
+      els.sessionName.select();
+    }
+  }
+
+  async function saveSessionAction(event) {
+    event.preventDefault();
+    if (!sessionAction || els.sessionConfirm.disabled) return;
+    var id = sessionAction.id;
+    setSessionDialogError("");
+    if (!sessionAction.deleting) {
+      var name = els.sessionName.value.trim();
+      if (!name) {
+        setSessionDialogError("请输入会话名称。");
+        els.sessionName.focus();
+        return;
+      }
+      var stored = readStoredSessions() || sessions;
+      var session = stored.find(function (item) { return item.id === id; });
+      if (!session) {
+        setSessionDialogError("该会话已移除。");
+        return;
+      }
+      session.name = name;
+      saveSessions(stored);
+      els.sessionDialog.close();
+      els.sessionList.querySelector('[data-session-action="rename"][data-thread-id="' + id + '"]').focus();
+      return;
+    }
+    els.sessionConfirm.disabled = els.sessionCancel.disabled = true;
+    try {
+      var response = await fetch(taskUrl(id), { method: "DELETE" });
+      if (response.status === 409) {
+        setSessionDialogError("会话正在调研，请等任务结束后删除。");
+        return;
+      }
+      if (!response.ok && response.status !== 404) throw new Error("HTTP " + response.status);
+      forgetSession(id);
+      els.sessionDialog.close();
+      if (id === state.threadId) window.location.replace("/");
+      else els.newSession.focus();
+    } catch (error) {
+      setSessionDialogError("无法删除会话，请稍后重试。");
+    } finally {
+      els.sessionConfirm.disabled = els.sessionCancel.disabled = false;
+    }
+  }
+
+  function setTaskStatus(status) {
+    state.status = status;
+    els.start.textContent = SESSION_LABEL[status] || "查看会话";
+    els.start.disabled = status !== "draft";
+    els.topic.readOnly = status !== "draft";
+    els.sessionInfo.hidden = !state.threadId;
+    els.sessionInfo.textContent = state.threadId ? "当前会话 " + state.threadId.slice(0, 8) : "";
+    els.sessionInfo.title = state.threadId || "";
+    if (state.threadId && status !== "loading" && status !== "unavailable") {
+      rememberSession(state.threadId, els.topic.value, status);
+    }
+  }
+
+  async function refreshOtherSessions() {
+    if (document.hidden) return;
+    await Promise.all(sessions.map(async function (session) {
+      if (session.id === state.threadId ||
+          !["running", "waiting_model", "awaiting_approval"].includes(session.status)) return;
+      try {
+        var response = await fetch(taskUrl(session.id), { cache: "no-store" });
+        if (!response.ok) return;
+        var snapshot = await response.json();
+        if (session.id !== state.threadId) rememberSession(session.id, snapshot.topic, snapshot.status);
+      } catch (error) { /* Keep the last known status while the service is offline. */ }
+    }));
+  }
 
   function showError(msg) {
     els.banner.textContent = "出错了：" + msg;
@@ -245,6 +656,13 @@
     els.conn.textContent = text;
   }
 
+  function showModelWait(seconds) {
+    setTaskStatus("waiting_model");
+    setConn("err", seconds > 0
+      ? "模型暂时无法连接，约 " + seconds + " 秒后自动续跑"
+      : "模型暂时无法连接，准备自动续跑…");
+  }
+
   function addLog(text) {
     var li = document.createElement("li");
     li.textContent = text;
@@ -257,22 +675,79 @@
     if (el && cls) el.className = "step " + cls;
   }
 
-  // markdown render: marked if available, otherwise plain text
+  // Keep the full Markdown readable even when the browser cannot load the parser.
   function renderReport() {
     if (!state.buffer) return;
-    if (window.marked && typeof window.marked.parse === "function") {
-      try {
-        els.report.innerHTML = window.marked.parse(state.buffer);
-        els.report.className = "";
-        return;
-      } catch (e) { /* fall through to plain */ }
+    var body = state.buffer;
+    var references = [];
+    var heading = "\n\n## 参考来源\n\n";
+    var index = state.reportReady ? body.lastIndexOf(heading) : -1;
+    if (index !== -1) {
+      references = Array.from(body.slice(index + heading.length).matchAll(/^\[\^(\d+)\]:[ \t]*(.+)$/gm));
+      if (references.length) body = body.slice(0, index);
     }
+    var env = { citationNumbers: new Set(references.map(function (reference) { return reference[1]; })) };
     els.report.className = "";
-    els.report.innerHTML = "";
-    var pre = document.createElement("pre");
-    pre.className = "plain";
-    pre.textContent = state.buffer;
-    els.report.appendChild(pre);
+    if (markdown) {
+      els.report.innerHTML = markdown.render(body, env);
+    } else {
+      els.report.textContent = "";
+      var pre = document.createElement("pre");
+      pre.className = "plain";
+      var cursor = 0;
+      for (var marker of body.matchAll(/\[\^(\d+)\]/g)) {
+        if (!env.citationNumbers.has(marker[1])) continue;
+        pre.append(body.slice(cursor, marker.index));
+        var link = document.createElement("a");
+        link.href = "#source-" + marker[1];
+        link.textContent = "[" + marker[1] + "]";
+        pre.append(link);
+        cursor = marker.index + marker[0].length;
+      }
+      pre.append(body.slice(cursor));
+      els.report.appendChild(pre);
+    }
+    if (references.length) {
+      var title = document.createElement("h2");
+      title.textContent = "参考来源";
+      var list = document.createElement("ol");
+      references.forEach(function (reference) {
+        var item = document.createElement("li");
+        item.id = "source-" + reference[1];
+        item.value = Number(reference[1]);
+        var source = state.sourceIndexes.get(reference[1]);
+        var referenceLink = reference[2].match(/^(.* — )<(https?:\/\/[^\s<>]+)>(.*)$/i);
+        if (referenceLink) {
+          var link = document.createElement("a");
+          link.href = referenceLink[2];
+          link.textContent = referenceLink[2];
+          item.append(referenceLink[1], link, referenceLink[3]);
+        } else if (markdown) {
+          item.innerHTML = markdown.renderInline(reference[2], env);
+        } else {
+          item.textContent = reference[2];
+          if (source && /^https?:\/\//i.test(source.url || "")) {
+            var link = document.createElement("a");
+            link.href = source.url;
+            link.textContent = "打开来源";
+            item.append(" ", link);
+          }
+        }
+        if (source) {
+          var detail = document.createElement("div");
+          detail.className = "source-index";
+          detail.dataset.level = source.level;
+          var label = document.createElement("span");
+          label.className = "source-label";
+          label.textContent = source.label;
+          detail.append(label, source.locator);
+          if (source.scope) detail.append(" · ", source.scope);
+          item.appendChild(detail);
+        }
+        list.appendChild(item);
+      });
+      els.report.append(title, list);
+    }
   }
 
   function scheduleRender() {
@@ -287,6 +762,128 @@
   function appendToken(tok) {
     state.buffer += tok;
     scheduleRender();
+  }
+
+  function taskUrl(threadId) {
+    return "/research/" + encodeURIComponent(threadId);
+  }
+
+  function showFinalReport(report, sources) {
+    setTaskStatus("completed");
+    state.reportReady = true;
+    state.buffer = report;
+    state.sourceIndexes = new Map((sources || []).map(function (source) {
+      return [source.number, source];
+    }));
+    clearTimeout(state.renderTimer);
+    state.renderTimer = null;
+    renderReport();
+    els.report.scrollTop = 0;
+    var url = taskUrl(state.threadId) + "/report";
+    els.downloadReport.href = url + "?download=true";
+    els.downloadClean.href = url + "/clean";
+    els.downloadEvidence.href = url + "/evidence";
+    els.downloads.hidden = false;
+    setConn("", "报告已完成");
+  }
+
+  async function loadSavedReport(threadId) {
+    if (state.reportReady) return;
+    try {
+      var response = await fetch(taskUrl(threadId) + "/report");
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      var result = await response.json();
+      if (threadId !== state.threadId || state.reportReady) return;
+      closeSource();
+      clearError();
+      showFinalReport(result.report, result.sources);
+    } catch (error) {
+      if (threadId === state.threadId) {
+        showError("无法打开报告（" + error.message + "）");
+        scheduleStatus();
+      }
+    }
+  }
+
+  function renderCompletedQuestions(items) {
+    els.completedQuestions.replaceChildren();
+    els.questionProgress.hidden = items.length === 0;
+    items.forEach(function (item) {
+      var li = document.createElement("li");
+      var qualifier = item.round ? "第 " + item.round + " 轮补查 · " : "";
+      li.textContent = qualifier + item.question + "（" + item.evidence_count + " 条证据）";
+      els.completedQuestions.appendChild(li);
+    });
+  }
+
+  function scheduleStatus() {
+    clearTimeout(state.statusTimer);
+    state.statusTimer = setTimeout(refreshStatus, 2000);
+  }
+
+  async function refreshStatus() {
+    var threadId = state.threadId;
+    if (!threadId || state.actionPending) return;
+    clearTimeout(state.statusTimer);
+    var request = ++state.statusRequest;
+    try {
+      var response = await fetch(taskUrl(threadId), { cache: "no-store" });
+      if (request !== state.statusRequest) return;
+      if (response.status === 404) {
+        forgetSession(threadId);
+        setTaskStatus("unavailable");
+        showError("找不到该任务");
+        return;
+      }
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      var snapshot = await response.json();
+      if (request !== state.statusRequest) return;
+
+      var stage = NODE_LABEL[snapshot.stage] || "当前阶段";
+      var canContinue = snapshot.status === "failed" || snapshot.status === "interrupted";
+      var awaitingApproval = snapshot.status === "awaiting_approval";
+      els.continueRun.hidden = !canContinue;
+      els.continueRun.disabled = false;
+      renderCompletedQuestions(snapshot.completed_questions);
+      if (snapshot.topic) els.topic.value = snapshot.topic;
+      setTaskStatus(snapshot.status);
+      if (snapshot.status !== "failed") clearError();
+      if (!awaitingApproval && state.currentPlan) {
+        state.currentPlan = null;
+        closePlanEditor();
+        els.approval.style.display = "none";
+      }
+
+      if (snapshot.status === "running" || snapshot.status === "waiting_model") {
+        if (snapshot.stage) setNode(snapshot.stage, "active");
+        if (snapshot.status === "waiting_model") showModelWait(snapshot.retry_in_seconds);
+        else setConn("on", stage + "进行中");
+        if (!state.source) openStream();
+        scheduleStatus();
+        return;
+      }
+
+      closeSource();
+      if (awaitingApproval) {
+        if (!state.currentPlan) {
+          state.currentPlan = snapshot.interrupt;
+          renderPlan(snapshot.interrupt);
+        }
+        setConn("", "等待人工确认计划");
+      } else if (snapshot.status === "completed") {
+        await loadSavedReport(threadId);
+      } else if (canContinue) {
+        setNode(snapshot.stage, snapshot.status === "failed" ? "failed" : "active");
+        setConn("err", stage + (snapshot.status === "failed" ? "失败" : "已中断"));
+        if (snapshot.error) showError(snapshot.error);
+      } else {
+        setConn("", "任务已结束，暂无成稿");
+      }
+    } catch (error) {
+      if (request !== state.statusRequest) return;
+      setConn("err", "连接中断，正在重试…");
+      scheduleStatus();
+    }
   }
 
   // ---------- SSE ----------
@@ -305,47 +902,69 @@
     state.source = es;
 
     es.onopen = function () {
-      setConn("on", "已连接，调研进行中…");
+      if (state.source === es && state.status !== "waiting_model") {
+        setConn("on", "已连接，调研进行中…");
+      }
     };
 
     es.onmessage = function (evt) {
+      if (state.source !== es) return;
       var data;
       try { data = JSON.parse(evt.data); } catch (e) { return; }
       handleFrame(data);
     };
 
     es.addEventListener("done", function () {
-      // end of one stream segment (plan interrupt OR run finished)
+      if (state.source !== es) return;
       closeSource();
-      if (state.currentPlan && els.approval.style.display === "block") {
-        setConn("", "等待人工确认计划");
-      } else {
-        setConn("", "调研结束");
-        addLog("流程结束");
-      }
+      refreshStatus();
     });
 
     es.onerror = function () {
       // EventSource auto-reconnects; only report if we are not intentionally closed
       if (state.source === es) {
         setConn("err", "连接中断，正在重试…");
+        scheduleStatus();
       }
     };
   }
 
   function handleFrame(data) {
+    if (data.event === "model_wait") {
+      showModelWait(data.retry_in_seconds);
+      return;
+    }
+    if (data.event === "model_resume") {
+      setTaskStatus("running");
+      if (data.stage === "writer" && !state.reportReady) {
+        clearTimeout(state.renderTimer);
+        state.renderTimer = null;
+        state.buffer = "";
+        els.report.className = "empty";
+        els.report.textContent = "正在从保存的阶段重新撰写报告。";
+      }
+      setConn("on", "正在自动续跑…");
+      return;
+    }
     if (data.interrupt) {
+      if (state.currentPlan) return;
+      setTaskStatus("awaiting_approval");
       state.currentPlan = data.interrupt;
       renderPlan(data.interrupt);
       addLog("Planner 已产出计划，等待人工确认");
       return;
     }
     if (data.event === "error") {
+      setTaskStatus("failed");
       showError(data.message || "后端异常");
       setConn("err", "调研失败");
       return;
     }
-    if (data.event === "on_chat_model_stream" && data.token) {
+    if (data.event === "report" && typeof data.report === "string") {
+      showFinalReport(data.report, data.sources);
+      return;
+    }
+    if (!state.reportReady && data.event === "on_chat_model_stream" && data.token) {
       appendToken(data.token);
       return;
     }
@@ -370,7 +989,7 @@
       var li = document.createElement("li");
       var q = document.createElement("div");
       q.className = "q";
-      q.textContent = "[" + (sq.id || "?") + "] " + (sq.question || "");
+      q.textContent = sq.question || "";
       li.appendChild(q);
       if (sq.rationale) {
         var why = document.createElement("div");
@@ -397,9 +1016,80 @@
       els.memories.style.display = "none";
     }
 
-    // prefill editor with the original plan so edits start from a valid shape
-    els.editPlan.value = JSON.stringify(plan, null, 2);
+    closePlanEditor();
     els.approval.style.display = "block";
+    els.approve.disabled = false;
+  }
+
+  function updatePlanControls() {
+    var rows = Array.from(els.planFields.children);
+    rows.forEach(function (row, i) {
+      var label = "子问题 " + (i + 1);
+      row.setAttribute("aria-label", label);
+      row.querySelector("h3").textContent = label;
+      var remove = row.querySelector(".plan-remove");
+      remove.setAttribute("aria-label", "删除" + label);
+      remove.disabled = rows.length <= 1;
+    });
+    els.addQuestion.disabled = rows.length >= MAX_PLAN_QUESTIONS;
+    els.planCount.textContent = rows.length + " / " + MAX_PLAN_QUESTIONS + " 个子问题";
+  }
+
+  function appendPlanQuestion(question) {
+    var row = els.planTemplate.content.firstElementChild.cloneNode(true);
+    row.dataset.questionId = question.id;
+    var questionField = row.querySelector('[data-field="question"]');
+    var rationaleField = row.querySelector('[data-field="rationale"]');
+    questionField.value = question.question;
+    rationaleField.value = question.rationale;
+    els.planFields.appendChild(row);
+
+    [questionField, rationaleField].forEach(function (field) {
+      function fit() {
+        field.style.height = "auto";
+        field.style.height = Math.min(field.scrollHeight + 2, 240) + "px";
+      }
+      field.addEventListener("input", function () {
+        field.setCustomValidity("");
+        fit();
+      });
+      fit();
+    });
+    row.querySelector(".plan-remove").addEventListener("click", function () {
+      var neighbor = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      updatePlanControls();
+      neighbor.querySelector('[data-field="question"]').focus();
+    });
+    return questionField;
+  }
+
+  function closePlanEditor() {
+    els.editPlan.hidden = true;
+    els.planFields.replaceChildren();
+    els.plan.hidden = false;
+    els.toggleEdit.textContent = "编辑计划";
+    els.toggleEdit.setAttribute("aria-expanded", "false");
+    els.approve.textContent = "批准并开始调研";
+  }
+
+  function editedPlan() {
+    var questions = [];
+    for (var row of els.planFields.children) {
+      var field = row.querySelector('[data-field="question"]');
+      var question = field.value.trim();
+      if (!question) {
+        field.setCustomValidity("请填写问题，或删除这一条。");
+        field.reportValidity();
+        return null;
+      }
+      questions.push({
+        id: row.dataset.questionId,
+        question: question,
+        rationale: row.querySelector('[data-field="rationale"]').value.trim()
+      });
+    }
+    return { topic: state.currentPlan.plan.topic, sub_questions: questions };
   }
 
   // ---------- actions ----------
@@ -410,21 +1100,34 @@
     state.threadId = null;
     state.currentPlan = null;
     state.buffer = "";
+    state.reportReady = false;
+    state.sourceIndexes.clear();
+    state.actionPending = false;
+    state.statusRequest++;
+    clearTimeout(state.statusTimer);
+    clearTimeout(state.renderTimer);
+    state.renderTimer = null;
+    els.downloads.hidden = true;
+    els.continueRun.hidden = true;
+    renderCompletedQuestions([]);
     els.report.className = "empty";
     els.report.textContent = "调研进行中，Writer 撰写的内容会在这里逐字流出。";
     els.log.innerHTML = "";
     els.approval.style.display = "none";
-    els.editPlan.style.display = "none";
+    closePlanEditor();
+    els.toggleEdit.disabled = false;
+    els.editPlan.disabled = false;
     els.approve.disabled = true;
     document.querySelectorAll(".step").forEach(function (s) { s.className = "step"; });
     addLog("课题：" + topic);
   }
 
   function startResearch() {
+    if (els.start.disabled || state.threadId) return;
     var topic = els.topic.value.trim();
     if (!topic) { showError("请先输入研究课题"); return; }
-    els.start.disabled = true;
     resetRun(topic);
+    setTaskStatus("starting");
     setConn("", "已提交，正在启动…");
 
     fetch("/research", {
@@ -438,72 +1141,151 @@
       })
       .then(function (data) {
         state.threadId = data.thread_id;
+        var url = new URL(window.location.href);
+        url.searchParams.set("thread", state.threadId);
+        url.hash = "";
+        window.history.replaceState(null, "", url);
+        setTaskStatus("running");
         setNode("planner", "active");
         openStream();
+        scheduleStatus();
       })
       .catch(function (e) {
-        els.start.disabled = false;
+        setTaskStatus("draft");
         setConn("err", "启动失败");
         showError("无法创建调研任务（" + e.message + "）");
       });
   }
 
-  function approvePlan(editedPlan) {
-    if (!state.threadId) return;
+  async function runAction(action, body) {
+    if (!state.threadId || state.actionPending) return;
+    state.actionPending = true;
+    state.statusRequest++;
+    clearTimeout(state.statusTimer);
+    clearError();
+    els.continueRun.disabled = true;
     els.approve.disabled = true;
-    var body = { approved: true, edited_plan: editedPlan || null };
-
-    fetch("/research/" + state.threadId + "/resume", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    })
-      .then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      })
-      .then(function () {
-        els.approval.style.display = "none";
-        state.currentPlan = null;
-        els.start.disabled = false;   // a new run may be started once this segment ends
-        addLog("计划已批准，继续调研");
-        setConn("", "已批准，正在继续…");
-        openStream();               // per contract: reconnect for the resumed segment
-      })
-      .catch(function (e) {
-        els.approve.disabled = false;
-        showError("恢复调研失败（" + e.message + "）");
+    els.toggleEdit.disabled = true;
+    els.editPlan.disabled = true;
+    var threadId = state.threadId;
+    try {
+      var response = await fetch(taskUrl(threadId) + "/" + action, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined
       });
+      if (threadId !== state.threadId) return;
+      if (response.status === 409) {
+        scheduleStatus();
+        return;
+      }
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      els.approval.style.display = "none";
+      els.continueRun.hidden = true;
+      state.currentPlan = null;
+      closePlanEditor();
+      state.buffer = "";
+      clearTimeout(state.renderTimer);
+      state.renderTimer = null;
+      els.report.className = "empty";
+      els.report.textContent = "生成中的正文会显示在这里。";
+      setTaskStatus("running");
+      setConn("on", "正在继续调研…");
+      openStream();
+      scheduleStatus();
+    } catch (error) {
+      if (threadId !== state.threadId) return;
+      els.approve.disabled = false;
+      els.continueRun.disabled = false;
+      showError("无法继续调研（" + error.message + "）");
+    } finally {
+      if (threadId === state.threadId) {
+        state.actionPending = false;
+        els.toggleEdit.disabled = false;
+        els.editPlan.disabled = false;
+        if (state.currentPlan) els.approve.disabled = false;
+      }
+    }
   }
 
   // ---------- wiring ----------
 
   els.start.addEventListener("click", startResearch);
+  els.sessionNav.addEventListener("click", function (event) {
+    if (state.status === "starting" && event.target.closest("a")) event.preventDefault();
+    var button = event.target.closest("button[data-session-action]");
+    if (button) openSessionAction(button);
+  });
+  els.sessionForm.addEventListener("submit", saveSessionAction);
+  els.sessionCancel.addEventListener("click", function () { els.sessionDialog.close(); });
+  els.sessionDialog.addEventListener("cancel", function (event) {
+    if (els.sessionConfirm.disabled) event.preventDefault();
+  });
+  els.sessionDialog.addEventListener("close", function () { sessionAction = null; });
   els.topic.addEventListener("keydown", function (e) {
     if (e.key === "Enter") startResearch();
   });
 
   els.approve.addEventListener("click", function () {
-    var edited = null;
-    if (els.editPlan.style.display === "block") {
-      var raw = els.editPlan.value.trim();
-      if (raw) {
-        try {
-          edited = JSON.parse(raw);
-        } catch (e) {
-          showError("编辑后的计划不是合法 JSON：" + e.message);
-          return;
-        }
-      }
-    }
+    if (!state.currentPlan) return;
+    var edited = els.editPlan.hidden ? null : editedPlan();
+    if (!els.editPlan.hidden && !edited) return;
     clearError();
-    approvePlan(edited);
+    runAction("resume", { approved: true, edited_plan: edited });
   });
 
+  els.continueRun.addEventListener("click", function () { runAction("continue"); });
+
   els.toggleEdit.addEventListener("click", function () {
-    var open = els.editPlan.style.display === "block";
-    els.editPlan.style.display = open ? "none" : "block";
-    els.toggleEdit.textContent = open ? "编辑计划（可选）" : "收起编辑器";
+    if (!els.editPlan.hidden) {
+      closePlanEditor();
+      els.toggleEdit.focus();
+      return;
+    }
+    els.editPlan.hidden = false;
+    els.plan.hidden = true;
+    for (var question of state.currentPlan.plan.sub_questions) appendPlanQuestion(question);
+    updatePlanControls();
+    els.toggleEdit.textContent = "取消编辑";
+    els.toggleEdit.setAttribute("aria-expanded", "true");
+    els.approve.textContent = "批准修改并开始调研";
+    els.planFields.querySelector("textarea").focus();
+  });
+
+  els.addQuestion.addEventListener("click", function () {
+    var ids = new Set(state.currentPlan.plan.sub_questions.map(function (question) { return question.id; }));
+    for (var row of els.planFields.children) ids.add(row.dataset.questionId);
+    var next = 1;
+    while (ids.has("q" + next)) next++;
+    var field = appendPlanQuestion({ id: "q" + next, question: "", rationale: "" });
+    updatePlanControls();
+    field.focus();
+  });
+
+  var savedThread = new URLSearchParams(window.location.search).get("thread");
+  if (isThreadId(savedThread)) {
+    state.threadId = savedThread;
+    var known = sessions.find(function (session) { return session.id === savedThread; });
+    if (known) els.topic.value = known.topic;
+    setTaskStatus("loading");
+    els.report.textContent = "生成中的正文会显示在这里。";
+    refreshStatus();
+  }
+  renderSessions();
+  refreshOtherSessions();
+  setInterval(refreshOtherSessions, 10000);
+  window.addEventListener("storage", function (event) {
+    if (event.key !== SESSION_STORAGE_KEY && event.key !== null) return;
+    sessions = readStoredSessions() || [];
+    renderSessions();
+  });
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted) refreshStatus();
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) return;
+    refreshStatus();
+    refreshOtherSessions();
   });
 })();
 </script>

@@ -1,0 +1,143 @@
+/* =========================================================
+   动效层：路由切换扫屏、内容错峰浮现、状态切换过渡
+   灵感来自终末地官网的「分层扫屏 + 缓出」切换手感。
+   ========================================================= */
+
+/* ---------- 路由切换：三层色带单向扫过一次（墨 → 黄 → 画布） ---------- */
+.wipe {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.wipe__layer {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-102%);
+  will-change: transform;
+}
+
+/* 空闲态：停在左侧屏外，且不做过渡（避免归位时横穿画面） */
+.wipe[data-phase='idle'] .wipe__layer {
+  transition: none;
+}
+
+/* 运行态：三条色带依次从左扫到右，一次走完 */
+.wipe[data-phase='run'] {
+  pointer-events: auto;
+}
+
+.wipe[data-phase='run'] .wipe__layer {
+  transform: translateX(102%);
+  transition: transform 760ms var(--ease-in-out);
+}
+
+.wipe[data-phase='run'] .wipe__layer:nth-child(1) {
+  transition-delay: 0ms;
+}
+
+.wipe[data-phase='run'] .wipe__layer:nth-child(2) {
+  transition-delay: 50ms;
+}
+
+.wipe[data-phase='run'] .wipe__layer:nth-child(3) {
+  transition-delay: 100ms;
+}
+
+.wipe__layer:nth-child(1) {
+  background: var(--ink);
+}
+
+.wipe__layer:nth-child(2) {
+  background: var(--accent);
+}
+
+.wipe__layer:nth-child(3) {
+  background: var(--canvas);
+}
+
+/* ---------- 内容错峰浮现 ---------- */
+.main__inner > * {
+  animation: reveal 0.7s var(--ease-out) both;
+}
+
+.main__inner > *:nth-child(1) {
+  animation-delay: 40ms;
+}
+
+.main__inner > *:nth-child(2) {
+  animation-delay: 110ms;
+}
+
+.main__inner > *:nth-child(3) {
+  animation-delay: 180ms;
+}
+
+.main__inner > *:nth-child(4) {
+  animation-delay: 250ms;
+}
+
+.main__inner > *:nth-child(5) {
+  animation-delay: 320ms;
+}
+
+/* ---------- 状态切换：区块整体过渡，子面板错峰 ---------- */
+.swap > * {
+  animation: reveal 0.6s var(--ease-out) both;
+}
+
+.swap > *:nth-child(1) {
+  animation-delay: 20ms;
+}
+
+.swap > *:nth-child(2) {
+  animation-delay: 100ms;
+}
+
+.swap > *:nth-child(3) {
+  animation-delay: 180ms;
+}
+
+.swap > *:nth-child(4) {
+  animation-delay: 260ms;
+}
+
+.swap .workgrid > .stack > * {
+  animation: reveal 0.6s var(--ease-out) both;
+}
+
+.swap .workgrid > .stack > *:nth-child(1) {
+  animation-delay: 60ms;
+}
+
+.swap .workgrid > .stack > *:nth-child(2) {
+  animation-delay: 140ms;
+}
+
+.swap .workgrid > .stack > *:nth-child(3) {
+  animation-delay: 220ms;
+}
+
+/* ---------- 细节：数字与指示的过渡 ---------- */
+.pipe__bar,
+.topnav::after,
+.session::before,
+.monitor__tick,
+.evbars i,
+.seg__btn::before,
+.btn::before {
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wipe {
+    display: none;
+  }
+
+  .main__inner > *,
+  .swap > * {
+    animation: none;
+  }
+}

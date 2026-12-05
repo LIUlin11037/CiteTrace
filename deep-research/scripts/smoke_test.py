@@ -19,7 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.tools import StructuredTool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
@@ -33,6 +34,7 @@ from deep_research.agents.state import (
     ResearchPlan,
     SubQuestion,
 )
+from deep_research.core.persistence import _serde
 
 
 class _FakeRunnable:
@@ -42,7 +44,7 @@ class _FakeRunnable:
         self._factory = factory
 
     async def ainvoke(self, input_):
-        return self._factory()
+        return self._factory(input_)
 
 
 class _FakeChatModel:
@@ -53,9 +55,19 @@ class _FakeChatModel:
     """
 
     def bind_tools(self, tools):
+        self.tools = tools
         return self
 
     async def ainvoke(self, messages):
+        if getattr(self, "tools", []):
+            if any(isinstance(message, ToolMessage) for message in messages):
+                return AIMessage(content="取证完成")
+            question = re.search(r"子问题（([^）]+)）", messages[-1].content)
+            assert question is not None
+            url = f"https://example.com/{question[1]}"
+            return AIMessage(content="", tool_calls=[
+                {"name": "fetch_page", "args": {"url": url}, "id": "fetch-source"},
+            ])
         body = (
             "# 调研报告（mock）\n\n"
             "## 摘要\n结论：一切正常。[^1]\n\n"
@@ -72,12 +84,12 @@ class _FakeChatModel:
 
 
 def _install_fakes() -> dict[str, itertools.count]:
-    counters = {"critic": itertools.count(), "researcher": itertools.count()}
+    counters = {"critic": itertools.count()}
 
     def fake_structured_output(role: str, schema):
         if schema is ResearchPlan:
             return _FakeRunnable(
-                lambda: ResearchPlan(
+                lambda _: ResearchPlan(
                     topic="mock topic",
                     sub_questions=[
                         SubQuestion(id=f"q{i}", question=f"子问题{i}", rationale="r")
@@ -86,22 +98,26 @@ def _install_fakes() -> dict[str, itertools.count]:
                 )
             )
         if schema is EvidenceBundle:
-            return _FakeRunnable(
-                lambda: EvidenceBundle(
+            def extract(input_):
+                source = next(msg.content for msg in input_ if isinstance(msg, ToolMessage))
+                url = re.search(r"Content of (https://example\.com/\w+):", source)
+                assert url is not None
+                return EvidenceBundle(
                     evidences=[
                         Evidence(
                             sub_question_id="",
                             source_type="web",
-                            title=f"来源{next(counters['researcher'])}",
-                            url=f"http://example.com/{next(counters['researcher'])}",
+                            title="来源",
+                            url=url[1],
                             key_points=["事实A"],
                         )
                     ],
                     confidence=0.95,
                 )
-            )
+
+            return _FakeRunnable(extract)
         if schema is CritiqueResult:
-            def _critique():
+            def _critique(_):
                 round_ = next(counters["critic"])
                 if round_ == 0:
                     return CritiqueResult(
@@ -116,8 +132,12 @@ def _install_fakes() -> dict[str, itertools.count]:
             return _FakeRunnable(_critique)
         raise AssertionError(f"unexpected schema: {schema}")
 
+    async def fetch_page(url: str) -> str:
+        """Mock the Web MCP reader response."""
+        return f"Content of {url}:\n\n事实A"
+
     async def fake_get_mcp_tools():
-        return []
+        return [StructuredTool.from_function(coroutine=fetch_page)]
 
     nodes.structured_output = fake_structured_output
     nodes.get_chat_model = lambda role, streaming=False: _FakeChatModel()
@@ -127,7 +147,7 @@ def _install_fakes() -> dict[str, itertools.count]:
 
 async def main() -> None:
     _install_fakes()
-    graph = build_graph(checkpointer=InMemorySaver())
+    graph = build_graph(checkpointer=InMemorySaver(serde=_serde()))
     config = new_thread_config()
 
     # 1) run until planner interrupt (with a checkpointer, ainvoke returns

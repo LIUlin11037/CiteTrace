@@ -1,7 +1,7 @@
 """Graph assembly and runtime helpers.
 
 Wiring:
-    START -> planner --(Send x N)--> researcher --> critic --+--> writer -> END
+    START -> draft_plan -> planner --(Send x N)--> researcher --> critic --> writer -> END
                         ^                                    |
                         +--------(Send follow-ups)-----------+
 
@@ -23,27 +23,46 @@ from langgraph.graph import END, START, StateGraph
 
 from deep_research.agents.nodes import (
     critic_node,
+    draft_plan_node,
     planner_node,
     researcher_node,
     route_after_critic,
     route_after_planner,
     writer_node,
 )
-from deep_research.agents.state import ResearchState
+from deep_research.agents.state import CompletedQuestion, ResearcherInput, ResearchState
+
+
+async def _research_with_progress(payload: ResearcherInput) -> dict[str, Any]:
+    question = payload["sub_question"]
+    try:
+        result = await researcher_node(payload)
+    except Exception as exc:
+        raise RuntimeError(f"子问题 {question.id}「{question.question}」：{exc}") from exc
+
+    completed = CompletedQuestion(
+        id=question.id,
+        question=question.question,
+        round=payload.get("round", 0),
+        evidence_count=len(result.get("evidences", [])),
+    )
+    return {**result, "completed_questions": [completed]}
 
 
 def build_graph(checkpointer: BaseCheckpointSaver[Any]) -> Any:
     """Compile the research graph. A checkpointer is mandatory."""
     builder = StateGraph(ResearchState)
+    builder.add_node("draft_plan", draft_plan_node)
 
     builder.add_node("planner", planner_node)
     # researcher 的输入是 Send 载荷（ResearcherInput），不是整份 state；
     # LangGraph 的节点签名标注表达不了这一点，运行时由 Send 决定。
-    builder.add_node("researcher", researcher_node)  # type: ignore[arg-type]
+    builder.add_node("researcher", _research_with_progress)  # type: ignore[arg-type]
     builder.add_node("critic", critic_node)
     builder.add_node("writer", writer_node)
 
-    builder.add_edge(START, "planner")
+    builder.add_edge(START, "draft_plan")
+    builder.add_edge("draft_plan", "planner")
     builder.add_conditional_edges("planner", route_after_planner, ["researcher", END])
     builder.add_edge("researcher", "critic")
     builder.add_conditional_edges("critic", route_after_critic, ["researcher", "writer"])
